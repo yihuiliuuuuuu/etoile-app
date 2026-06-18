@@ -176,9 +176,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let unsubscribeAuth: (() => void) | undefined;
 
     void (async () => {
+      let backendReachable = true;
       if (isSupabaseConfigured()) {
         const health = await checkSupabaseHealth();
         if (!cancelled) setSupabaseHealth(health);
+        backendReachable = health.reachable;
+        if (!backendReachable) {
+          console.warn(
+            '[auth] Supabase project unreachable (offline or paused/deleted project) — running in local-only mode. Cloud sync is paused until it is reachable again.',
+          );
+        }
       }
 
       const [snapshot, persistedAvatar] = await Promise.all([
@@ -191,9 +198,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSignUpPromptShown(snapshot.signUpPromptShown);
       if (persistedAvatar) setAvatarDisplay(withAvatarCacheBuster(persistedAvatar));
 
-      const supabase = getSupabaseOrNull();
+      // Skip all auth/network calls when the backend can't be reached so a dead
+      // host doesn't trigger background token-refresh and profile-sync error spam.
+      const supabase = backendReachable ? getSupabaseOrNull() : null;
       if (supabase) {
-        const { data: { session } } = await supabase.auth.getSession();
+        const { data: { session } } = await supabase.auth.getSession().catch(() => ({
+          data: { session: null },
+        }));
         if (session?.user && !cancelled) {
           const profile = await fetchProfile(session.user.id).catch(() => null);
           await applySession(
@@ -420,7 +431,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const uid = user?.id;
-      if (!uid) throw new Error('Sign up failed. Please try again.');
+      if (!user || !uid) throw new Error('Sign up failed. Please try again.');
 
       const profileEmail = user.email ?? trimmed;
       console.log('[auth] signUp session ready', { userId: uid, email: profileEmail });

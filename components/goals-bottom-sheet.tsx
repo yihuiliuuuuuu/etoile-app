@@ -1,23 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Keyboard,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { SheetBackdrop } from '@/components/sheet-backdrop';
+import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
 import { CLASSES_ACCENT, CLASSES_ACCENT_SOFT, PRACTICE_ACCENT, PRACTICE_ACCENT_SOFT } from '@/constants/tab-colors';
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import {
   GOAL_CYCLES,
   cycleLabel,
@@ -45,16 +34,13 @@ type Props = {
 };
 
 export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
-  const insets = useSafeAreaInsets();
-  const keyboard = useAnimatedKeyboard();
   const { translateY, closeAnimated, openAnimated, resetInstant, backdropAnimStyle, screenHeight } =
     useBottomSheetAnimation(onClose);
-  const topInset = insets.top;
   const { practiceGoals, classGoals, setPracticeGoals, setClassGoals } = useGoals();
 
   const accent = variant === 'practice' ? PRACTICE_ACCENT : CLASSES_ACCENT;
   const accentSoft = variant === 'practice' ? PRACTICE_ACCENT_SOFT : CLASSES_ACCENT_SOFT;
-  const targetLabel = variant === 'practice' ? 'Practice Target' : 'Class Target';
+  const targetLabel = variant === 'practice' ? 'Practice Target (hour)' : 'Class Target';
   const presets =
     variant === 'practice' ? PRACTICE_TARGET_PRESETS : CLASS_TARGET_PRESETS;
 
@@ -69,11 +55,18 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
     closeAnimated();
   }, [closeAnimated]);
 
+  // Animate open/close on visibility only — saving goals must not re-trigger this.
   useEffect(() => {
     if (!visible) {
       resetInstant();
       return;
     }
+    openAnimated();
+  }, [visible, openAnimated, resetInstant]);
+
+  // Seed the form from the saved goal whenever the sheet opens.
+  useEffect(() => {
+    if (!visible) return;
 
     const saved = variant === 'practice' ? practiceGoals : classGoals;
     const targetValue =
@@ -86,19 +79,7 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
     setTargetText(String(targetValue));
     const matchesPreset = (presets as readonly number[]).includes(targetValue);
     setTargetPreset(matchesPreset ? targetValue : null);
-    openAnimated();
-  }, [visible, variant, practiceGoals, classGoals, presets, openAnimated, resetInstant]);
-
-  const sheetAnim = useAnimatedStyle(() => {
-    const kb = keyboard.height.value;
-    const maxCollapsed = screenHeight * 0.92;
-    const maxExpanded =
-      kb > 12 ? Math.min(screenHeight * 0.97, screenHeight - kb - topInset - 8) : maxCollapsed;
-    return {
-      transform: [{ translateY: translateY.value - kb }],
-      maxHeight: maxExpanded,
-    };
-  }, [topInset]);
+  }, [visible, variant, practiceGoals, classGoals, presets]);
 
   const dismissCycleMenu = useCallback(() => {
     setCycleMenuOpen(false);
@@ -178,45 +159,19 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
   );
 
   return (
-    <Modal
+    <BottomSheetScaffold
       visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onHardwareBack}
+      translateY={translateY}
+      backdropAnimStyle={backdropAnimStyle}
+      screenHeight={screenHeight}
+      onClose={dismiss}
+      onConfirm={onConfirm}
+      confirmAccent={accent}
+      confirmLabel="Save goals"
+      onBackdropPress={onBackdropPress}
+      onHardwareBack={onHardwareBack}
+      onScrollBeginDrag={dismissCycleMenu}
     >
-      <View style={styles.modalRoot}>
-        <SheetBackdrop animatedStyle={backdropAnimStyle} onPress={onBackdropPress} />
-
-        <Animated.View
-          style={[styles.sheet, sheetAnim, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
-        >
-          <View style={styles.handle} accessibilityLabel="Sheet handle" />
-
-          <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              onPress={dismiss}
-              style={({ pressed }) => [styles.headerCircle, pressed && styles.pressed]}
-            >
-              <Text style={styles.closeGlyph}>×</Text>
-            </Pressable>
-            <View style={styles.headerSpacer} />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save goals"
-              onPress={onConfirm}
-              style={({ pressed }) => [
-                styles.headerCircle,
-                { backgroundColor: accent },
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.checkGlyph}>✓</Text>
-            </Pressable>
-          </View>
-
           <View style={styles.heroBlock}>
             <Image
               source={require('@/assets/goals-hero.png')}
@@ -227,13 +182,6 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
             <Text style={styles.heroTitle}>Goals</Text>
           </View>
 
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            showsVerticalScrollIndicator={false}
-            onScrollBeginDrag={dismissCycleMenu}
-            contentContainerStyle={styles.scrollContent}
-          >
             <View style={styles.fieldCard}>
               <Pressable
                 accessibilityRole="button"
@@ -323,70 +271,11 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
                 })}
               </View>
             </View>
-          </ScrollView>
-        </Animated.View>
-      </View>
-    </Modal>
+    </BottomSheetScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: screenBackground,
-    borderTopLeftRadius: 34,
-    borderTopRightRadius: 34,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 24,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(0,0,0,0.12)',
-    marginBottom: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  headerSpacer: {
-    width: 44,
-  },
-  headerCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#e8e8ec',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeGlyph: {
-    fontFamily: sfPro,
-    fontSize: 26,
-    color: '#333',
-    fontWeight: weightSemibold,
-    marginTop: -2,
-    includeFontPadding: false,
-  },
-  checkGlyph: {
-    fontFamily: sfPro,
-    fontSize: 20,
-    color: '#fff',
-    fontWeight: weightSemibold,
-    includeFontPadding: false,
-  },
   heroBlock: {
     alignItems: 'center',
     marginBottom: 22,
@@ -404,9 +293,6 @@ const styles = StyleSheet.create({
     fontWeight: weightSemibold,
     color: '#111',
     letterSpacing: letterTight,
-  },
-  scrollContent: {
-    paddingBottom: 24,
   },
   fieldCard: {
     backgroundColor: '#fff',

@@ -20,7 +20,7 @@ const MONTH_LABELS = [
   'December',
 ] as const;
 
-const WEEK_DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 
 function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -55,7 +55,8 @@ export function InlineMonthCalendar({
     [accentColor, accentSoftColor],
   );
   const rows = useMemo(() => {
-    const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+    // getDay() is 0=Sun..6=Sat; shift so Monday is the first column.
+    const firstDow = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
     const dim = new Date(viewYear, viewMonth + 1, 0).getDate();
     const cells: ({ day: number } | null)[] = [];
     for (let i = 0; i < firstDow; i++) {

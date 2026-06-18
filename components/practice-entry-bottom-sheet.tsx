@@ -1,24 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Keyboard,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { InlineMonthCalendar } from '@/components/inline-month-calendar';
-import { SheetBackdrop } from '@/components/sheet-backdrop';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
 import { PRACTICE_ACCENT, PRACTICE_ACCENT_SOFT } from '@/constants/tab-colors';
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import type { PracticeLogEntry } from '@/contexts/practice-log-context';
 import { useAuth } from '@/contexts/auth-context';
 import { usePracticeLog } from '@/contexts/practice-log-context';
@@ -73,13 +62,10 @@ type Props = {
 };
 
 export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Props) {
-  const insets = useSafeAreaInsets();
   const { addEntry, updateEntry } = usePracticeLog();
   const { notifyEntryCreated, isSignedIn } = useAuth();
-  const keyboard = useAnimatedKeyboard();
   const { translateY, closeAnimated, openAnimated, resetInstant, backdropAnimStyle, screenHeight } =
     useBottomSheetAnimation(onClose);
-  const topInset = insets.top;
   const [selectedTech, setSelectedTech] = useState<string[]>([]);
   const [selectedDate, setSelectedDate] = useState(todayAtStartOfDay);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -115,18 +101,6 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
     setCalendarOpen(false);
     openAnimated();
   }, [visible, editingEntry, openAnimated, resetInstant]);
-
-  const sheetAnim = useAnimatedStyle(() => {
-    const kb = keyboard.height.value;
-    const lift = kb;
-    const maxCollapsed = screenHeight * 0.92;
-    const maxExpanded =
-      kb > 12 ? Math.min(screenHeight * 0.97, screenHeight - kb - topInset - 8) : maxCollapsed;
-    return {
-      transform: [{ translateY: translateY.value - lift }],
-      maxHeight: maxExpanded,
-    };
-  }, [topInset]);
 
   const onConfirm = useCallback(() => {
     const minutes = durationPreset ?? parseDurationMinutes(durationText);
@@ -227,45 +201,19 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
   );
 
   return (
-    <Modal
+    <BottomSheetScaffold
       visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onHardwareBack}
+      translateY={translateY}
+      backdropAnimStyle={backdropAnimStyle}
+      screenHeight={screenHeight}
+      onClose={dismiss}
+      onConfirm={onConfirm}
+      confirmAccent={ACCENT}
+      confirmLabel="Save practice"
+      onBackdropPress={onBackdropPress}
+      onHardwareBack={onHardwareBack}
+      onScrollBeginDrag={dismissCalendar}
     >
-      <View style={styles.modalRoot}>
-        <SheetBackdrop animatedStyle={backdropAnimStyle} onPress={onBackdropPress} />
-
-        <Animated.View
-          style={[
-            styles.sheet,
-            sheetAnim,
-            { paddingBottom: Math.max(insets.bottom, 16) + 8 },
-          ]}
-        >
-          <View style={styles.handle} accessibilityLabel="Sheet handle" />
-
-          <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              onPress={dismiss}
-              style={({ pressed }) => [styles.headerCircle, pressed && styles.pressed]}
-            >
-              <Text style={styles.closeGlyph}>×</Text>
-            </Pressable>
-            <View style={styles.headerSpacer} />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save practice"
-              onPress={onConfirm}
-              style={({ pressed }) => [styles.headerCircle, styles.confirmCircle, pressed && styles.pressed]}
-            >
-              <Text style={styles.checkGlyph}>✓</Text>
-            </Pressable>
-          </View>
-
           <View style={styles.heroBlock}>
             <Image
               source={require('@/assets/goals-hero.png')}
@@ -276,13 +224,6 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
             <Text style={styles.heroTitle}>Practice</Text>
           </View>
 
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            showsVerticalScrollIndicator={false}
-            onScrollBeginDrag={dismissCalendar}
-            contentContainerStyle={styles.scrollContent}
-          >
             <View style={styles.fieldCard}>
               <Pressable
                 accessibilityRole="button"
@@ -373,73 +314,11 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
                 );
               })}
             </View>
-          </ScrollView>
-        </Animated.View>
-      </View>
-    </Modal>
+    </BottomSheetScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: screenBackground,
-    borderTopLeftRadius: 34,
-    borderTopRightRadius: 34,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 24,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(0,0,0,0.12)',
-    marginBottom: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  headerSpacer: {
-    width: 44,
-  },
-  headerCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#e8e8ec',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmCircle: {
-    backgroundColor: ACCENT,
-  },
-  closeGlyph: {
-    fontFamily: sfPro,
-    fontSize: 26,
-    color: '#333',
-    fontWeight: weightSemibold,
-    marginTop: -2,
-    includeFontPadding: false,
-  },
-  checkGlyph: {
-    fontFamily: sfPro,
-    fontSize: 20,
-    color: '#fff',
-    fontWeight: weightSemibold,
-    includeFontPadding: false,
-  },
   heroBlock: {
     alignItems: 'center',
     marginBottom: 20,
@@ -457,9 +336,6 @@ const styles = StyleSheet.create({
     fontWeight: weightSemibold,
     color: '#111',
     letterSpacing: letterTight,
-  },
-  scrollContent: {
-    paddingBottom: 24,
   },
   fieldCard: {
     backgroundColor: '#fff',

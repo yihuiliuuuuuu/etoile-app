@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Keyboard,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -14,14 +13,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { InlineMonthCalendar } from '@/components/inline-month-calendar';
-import { SheetBackdrop } from '@/components/sheet-backdrop';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
 import { CLASSES_ACCENT, CLASSES_ACCENT_SOFT } from '@/constants/tab-colors';
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import type { ClassLogEntry } from '@/contexts/class-log-context';
 import { useAuth } from '@/contexts/auth-context';
 import { useClassLog } from '@/contexts/class-log-context';
@@ -209,13 +206,10 @@ type Props = {
 };
 
 export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props) {
-  const insets = useSafeAreaInsets();
   const { addEntry, updateEntry } = useClassLog();
   const { notifyEntryCreated, isSignedIn, userId } = useAuth();
-  const keyboard = useAnimatedKeyboard();
   const { translateY, closeAnimated, openAnimated, resetInstant, backdropAnimStyle, screenHeight } =
     useBottomSheetAnimation(onClose);
-  const topInset = insets.top;
 
   const [selectedTech, setSelectedTech] = useState<string[]>([]);
   const [selectedDateTime, setSelectedDateTime] = useState(() => {
@@ -298,17 +292,6 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
     },
     [userId],
   );
-
-  const sheetAnim = useAnimatedStyle(() => {
-    const kb = keyboard.height.value;
-    const maxCollapsed = screenHeight * 0.92;
-    const maxExpanded =
-      kb > 12 ? Math.min(screenHeight * 0.97, screenHeight - kb - topInset - 8) : maxCollapsed;
-    return {
-      transform: [{ translateY: translateY.value - kb }],
-      maxHeight: maxExpanded,
-    };
-  }, [topInset]);
 
   const dismissPanels = useCallback(() => {
     setActivePanel('none');
@@ -466,49 +449,53 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
   const datePillActive = activePanel === 'date';
   const timePillActive = activePanel === 'time';
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={onHardwareBack}
-    >
-      <View style={styles.modalRoot}>
-        <SheetBackdrop animatedStyle={backdropAnimStyle} onPress={onBackdropPress} />
-
-        <Animated.View
-          style={[styles.sheet, sheetAnim, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}
-        >
-          <View style={styles.handle} accessibilityLabel="Sheet handle" />
-
-          <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              onPress={dismiss}
-              style={({ pressed }) => [styles.headerCircle, pressed && styles.pressed]}
-            >
-              <Text style={styles.closeGlyph}>×</Text>
-            </Pressable>
-            <View style={styles.headerSpacer} />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save class"
-              onPress={onConfirm}
-              style={({ pressed }) => [styles.headerCircle, styles.confirmCircle, pressed && styles.pressed]}
-            >
-              <Text style={styles.checkGlyph}>✓</Text>
-            </Pressable>
-          </View>
-
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            showsVerticalScrollIndicator={false}
-            onScrollBeginDrag={dismissPanels}
-            contentContainerStyle={styles.scrollContent}
+  const addSchoolOverlay = addSchoolOpen ? (
+    <View style={styles.addSchoolOverlay}>
+      <Pressable style={styles.addSchoolBackdrop} onPress={() => setAddSchoolOpen(false)} />
+      <View style={styles.addSchoolCard}>
+        <Text style={styles.addSchoolTitle}>Add school</Text>
+        <TextInput
+          style={styles.addSchoolInput}
+          placeholder="School name"
+          placeholderTextColor="#b7b7b7"
+          value={newSchoolName}
+          onChangeText={setNewSchoolName}
+          autoFocus
+          autoCapitalize="words"
+        />
+        <View style={styles.addSchoolActions}>
+          <Pressable
+            onPress={() => setAddSchoolOpen(false)}
+            style={({ pressed }) => [styles.addSchoolBtn, pressed && styles.pressed]}
           >
+            <Text style={styles.addSchoolBtnCancel}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            onPress={submitNewSchool}
+            style={({ pressed }) => [styles.addSchoolBtn, styles.addSchoolBtnPrimary, pressed && styles.pressed]}
+          >
+            <Text style={styles.addSchoolBtnAdd}>Add</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  ) : null;
+
+  return (
+    <BottomSheetScaffold
+      visible={visible}
+      translateY={translateY}
+      backdropAnimStyle={backdropAnimStyle}
+      screenHeight={screenHeight}
+      onClose={dismiss}
+      onConfirm={onConfirm}
+      confirmAccent={ACCENT}
+      confirmLabel="Save class"
+      onBackdropPress={onBackdropPress}
+      onHardwareBack={onHardwareBack}
+      onScrollBeginDrag={dismissPanels}
+      overlay={addSchoolOverlay}
+    >
             <View style={styles.heroBlock}>
               <Image
                 source={require('@/assets/class-hero.png')}
@@ -650,108 +637,11 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
                 );
               })}
             </View>
-          </ScrollView>
-        </Animated.View>
-
-        {addSchoolOpen ? (
-          <View style={styles.addSchoolOverlay}>
-            <Pressable style={styles.addSchoolBackdrop} onPress={() => setAddSchoolOpen(false)} />
-            <View style={styles.addSchoolCard}>
-              <Text style={styles.addSchoolTitle}>Add school</Text>
-              <TextInput
-                style={styles.addSchoolInput}
-                placeholder="School name"
-                placeholderTextColor="#b7b7b7"
-                value={newSchoolName}
-                onChangeText={setNewSchoolName}
-                autoFocus
-                autoCapitalize="words"
-              />
-              <View style={styles.addSchoolActions}>
-                <Pressable
-                  onPress={() => setAddSchoolOpen(false)}
-                  style={({ pressed }) => [styles.addSchoolBtn, pressed && styles.pressed]}
-                >
-                  <Text style={styles.addSchoolBtnCancel}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  onPress={submitNewSchool}
-                  style={({ pressed }) => [styles.addSchoolBtn, styles.addSchoolBtnPrimary, pressed && styles.pressed]}
-                >
-                  <Text style={styles.addSchoolBtnAdd}>Add</Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        ) : null}
-      </View>
-    </Modal>
+    </BottomSheetScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: screenBackground,
-    borderTopLeftRadius: 34,
-    borderTopRightRadius: 34,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 24,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(0,0,0,0.12)',
-    marginBottom: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  headerSpacer: {
-    width: 44,
-  },
-  headerCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#e8e8ec',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmCircle: {
-    backgroundColor: ACCENT,
-  },
-  closeGlyph: {
-    fontFamily: sfPro,
-    fontSize: 26,
-    color: '#333',
-    fontWeight: weightSemibold,
-    marginTop: -2,
-    includeFontPadding: false,
-  },
-  checkGlyph: {
-    fontFamily: sfPro,
-    fontSize: 20,
-    color: '#fff',
-    fontWeight: weightSemibold,
-    includeFontPadding: false,
-  },
-  scrollContent: {
-    paddingBottom: 24,
-  },
   heroBlock: {
     alignItems: 'center',
     marginBottom: 20,

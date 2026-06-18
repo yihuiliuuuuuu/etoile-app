@@ -1,21 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Keyboard,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import type Animated from 'react-native-reanimated';
 
+import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { ProfileAvatar, profileAvatarBaseStyle } from '@/components/profile-avatar';
-import { SheetBackdrop } from '@/components/sheet-backdrop';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
 import { CLASSES_ACCENT, PRACTICE_ACCENT } from '@/constants/tab-colors';
 import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
@@ -117,11 +107,8 @@ export function AuthBottomSheet({
   onSignUp,
   onRequestPasswordReset,
 }: Props) {
-  const insets = useSafeAreaInsets();
-  const keyboard = useAnimatedKeyboard();
   const { translateY, closeAnimated, openAnimated, resetInstant, backdropAnimStyle, screenHeight } =
     useBottomSheetAnimation(onClose);
-  const topInset = insets.top;
 
   const accent = variant === 'practice' ? PRACTICE_ACCENT : CLASSES_ACCENT;
   const copy = COPY[mode];
@@ -156,27 +143,6 @@ export function AuthBottomSheet({
     setResetMessage(null);
     openAnimated();
   }, [visible, mode, openAnimated, resetInstant]);
-
-  const sheetAnim = useAnimatedStyle(() => {
-    const kb = keyboard.height.value;
-    const maxCollapsed = screenHeight * 0.94;
-    const keyboardOpen = kb > 12;
-    const fittedHeight = keyboardOpen
-      ? Math.min(maxCollapsed, screenHeight - kb - topInset - 8)
-      : maxCollapsed;
-    return {
-      transform: [{ translateY: translateY.value - kb }],
-      maxHeight: fittedHeight,
-      height: keyboardOpen ? fittedHeight : undefined,
-    };
-  }, [topInset]);
-
-  const scrollContentAnim = useAnimatedStyle(() => {
-    const kb = keyboard.height.value;
-    return {
-      paddingBottom: kb > 0 ? 20 : 8,
-    };
-  });
 
   const scrollFocusedFieldIntoView = useCallback(() => {
     requestAnimationFrame(() => {
@@ -237,59 +203,18 @@ export function AuthBottomSheet({
   }, [email, onRequestPasswordReset]);
 
   return (
-    <Modal
+    <BottomSheetScaffold
       visible={visible}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={dismiss}
+      translateY={translateY}
+      backdropAnimStyle={backdropAnimStyle}
+      screenHeight={screenHeight}
+      onClose={dismiss}
+      onConfirm={() => void onSubmit()}
+      confirmAccent={accent}
+      confirmDisabled={!canSubmit || submitting}
+      confirmLabel={copy.confirmLabel}
+      scrollRef={scrollRef}
     >
-      <View style={styles.modalRoot}>
-        <SheetBackdrop animatedStyle={backdropAnimStyle} onPress={dismiss} />
-
-        <Animated.View
-          style={[
-            styles.sheet,
-            sheetAnim,
-            { paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 12 : 16) },
-          ]}
-        >
-          <View style={styles.handle} accessibilityLabel="Sheet handle" />
-
-          <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              onPress={dismiss}
-              style={({ pressed }) => [styles.headerCircle, pressed && styles.pressed]}
-            >
-              <Text style={styles.closeGlyph}>×</Text>
-            </Pressable>
-            <View style={styles.headerSpacer} />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={copy.confirmLabel}
-              disabled={!canSubmit || submitting}
-              onPress={() => void onSubmit()}
-              style={({ pressed }) => [
-                styles.headerCircle,
-                { backgroundColor: accent },
-                (!canSubmit || submitting) && styles.confirmDisabled,
-                pressed && canSubmit && !submitting && styles.pressed,
-              ]}
-            >
-              <Text style={styles.checkGlyph}>✓</Text>
-            </Pressable>
-          </View>
-
-          <Animated.ScrollView
-            ref={scrollRef}
-            style={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={[styles.scrollContent, scrollContentAnim]}
-          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Change profile photo"
@@ -375,83 +300,11 @@ export function AuthBottomSheet({
                 <Text style={[styles.footerLink, { color: accent }]}>{copy.footerLink}</Text>
               </Text>
             </Pressable>
-          </Animated.ScrollView>
-        </Animated.View>
-      </View>
-    </Modal>
+    </BottomSheetScaffold>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: screenBackground,
-    borderTopLeftRadius: 34,
-    borderTopRightRadius: 34,
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 24,
-  },
-  scroll: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minHeight: 0,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(0,0,0,0.12)',
-    marginBottom: 12,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  headerSpacer: {
-    width: 44,
-  },
-  headerCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#e8e8ec',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeGlyph: {
-    fontFamily: sfPro,
-    fontSize: 26,
-    color: '#333',
-    fontWeight: weightSemibold,
-    marginTop: -2,
-    includeFontPadding: false,
-  },
-  checkGlyph: {
-    fontFamily: sfPro,
-    fontSize: 20,
-    color: '#fff',
-    fontWeight: weightSemibold,
-    includeFontPadding: false,
-  },
-  confirmDisabled: {
-    opacity: 0.45,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingTop: 4,
-  },
   avatarWrap: {
     alignSelf: 'center',
     marginBottom: 20,

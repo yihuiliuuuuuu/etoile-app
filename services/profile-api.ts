@@ -1,7 +1,17 @@
 import * as FileSystem from 'expo-file-system/legacy';
 
 import { getSupabase } from '@/lib/supabase';
+import { isNetworkError } from '@/lib/supabase-errors';
 import { stripUriQuery, withAvatarCacheBuster } from '@/utils/avatar-uri';
+
+/** Network failures are expected offline / when the backend is down — keep them non-fatal. */
+function logSupabaseFailure(label: string, error: unknown, context: Record<string, unknown>) {
+  if (isNetworkError(error)) {
+    console.warn(`${label} (network unavailable — will retry later)`, context);
+  } else {
+    console.error(label, context);
+  }
+}
 
 export async function fetchProfile(userId: string) {
   const { data, error } = await getSupabase()
@@ -24,7 +34,7 @@ export async function upsertProfile(userId: string, email: string | null): Promi
   const { error } = await getSupabase().from('profiles').upsert(payload, { onConflict: 'id' });
 
   if (error) {
-    console.error('[profile] upsert failed', {
+    logSupabaseFailure('[profile] upsert failed', error, {
       userId,
       email: email ?? null,
       code: error.code,
@@ -51,7 +61,11 @@ export async function ensureUserProfile(userId: string, email: string | null): P
       hasAvatar: Boolean(row.avatar_url),
     });
   } catch (err) {
-    console.error('[profile] ensureUserProfile failed', { userId, email: email ?? null, err });
+    logSupabaseFailure('[profile] ensureUserProfile failed', err, {
+      userId,
+      email: email ?? null,
+      err,
+    });
     throw err;
   }
 }
@@ -87,7 +101,7 @@ export async function uploadAvatar(userId: string, localUri: string): Promise<st
   });
 
   if (uploadError) {
-    console.error('[profile] avatar storage upload failed', {
+    logSupabaseFailure('[profile] avatar storage upload failed', uploadError, {
       userId,
       code: uploadError.name,
       message: uploadError.message,
@@ -104,7 +118,7 @@ export async function uploadAvatar(userId: string, localUri: string): Promise<st
     .eq('id', userId);
 
   if (profileError) {
-    console.error('[profile] avatar_url update failed', {
+    logSupabaseFailure('[profile] avatar_url update failed', profileError, {
       userId,
       code: profileError.code,
       message: profileError.message,

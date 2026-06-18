@@ -117,21 +117,18 @@ export default function ClassesScreen() {
               </View>
               <View style={styles.stats}>
                 <View style={styles.statColumn}>
-                  <Text style={[styles.big, styles.statBig]}>{classGoalStats.periodDisplay}</Text>
-                  <Text style={styles.muted}>{classGoalStats.periodLabel}</Text>
+                  <Text style={[styles.big, styles.statBig]}>{classGoalStats.yearDisplay}</Text>
+                  <Text style={styles.muted}>This year</Text>
                 </View>
                 <View style={styles.statColumn}>
-                  <Text style={[styles.big, styles.statBig]}>{classGoalStats.yearDisplay}</Text>
-                  <Text style={styles.muted}>{classGoalStats.yearLabel}</Text>
+                  <Text style={[styles.big, styles.statBig]}>{classGoalStats.progressTarget}</Text>
+                  <Text style={styles.muted}>Goal</Text>
                 </View>
               </View>
               <View style={styles.progressBg}>
                 <View style={[styles.progressFill, { width: `${classGoalStats.progressPct}%` }]} />
               </View>
-              <Text style={styles.rightMuted}>
-                {classGoalStats.progressValue} / {classGoalStats.progressTarget} classes •{' '}
-                {classGoalStats.progressPct}%
-              </Text>
+              <Text style={styles.rightMuted}>{classGoalStats.progressPct}%</Text>
             </Pressable>
 
             <Pressable

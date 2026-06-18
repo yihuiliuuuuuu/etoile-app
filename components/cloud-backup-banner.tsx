@@ -21,6 +21,21 @@ export function CloudBackupBanner() {
     );
   }
 
+  if (!supabaseHealth.reachable) {
+    return (
+      <View style={styles.banner} accessibilityRole="alert">
+        <Text style={styles.title}>Cloud backup paused</Text>
+        <Text style={styles.body}>
+          Can&apos;t reach your Supabase project. Your data is safe on this device and will sync once
+          the connection is back.
+          {__DEV__
+            ? '\n\nDev note: the project host did not resolve. The Supabase project in .env may be paused or deleted — open the Supabase Dashboard, resume/create the project, then update EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY and restart with: npx expo start -c'
+            : ''}
+        </Text>
+      </View>
+    );
+  }
+
   if (!supabaseHealth.schemaReady) {
     return (
       <View style={[styles.banner, styles.bannerCritical]} accessibilityRole="alert">

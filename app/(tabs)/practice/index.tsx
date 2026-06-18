@@ -183,21 +183,20 @@ export default function PracticeScreen() {
                 </View>
                 <View style={styles.stats}>
                   <View style={styles.statColumn}>
-                    <Text style={[styles.big, styles.statBig]}>{practiceGoalStats.periodDisplay}</Text>
-                    <Text style={styles.muted}>{practiceGoalStats.periodLabel}</Text>
+                    <Text style={[styles.big, styles.statBig]}>{practiceGoalStats.yearDisplay}</Text>
+                    <Text style={styles.muted}>This year</Text>
                   </View>
                   <View style={styles.statColumn}>
-                    <Text style={[styles.big, styles.statBig]}>{practiceGoalStats.yearDisplay}</Text>
-                    <Text style={styles.muted}>{practiceGoalStats.yearLabel}</Text>
+                    <Text style={[styles.big, styles.statBig]}>
+                      {formatGoalHours(practiceGoalStats.progressTarget)}
+                    </Text>
+                    <Text style={styles.muted}>Goal</Text>
                   </View>
                 </View>
                 <View style={styles.progressBg}>
                   <View style={[styles.progressFill, { width: `${practiceGoalStats.progressPct}%` }]} />
                 </View>
-                <Text style={styles.rightMuted}>
-                  {formatGoalHours(practiceGoalStats.progressValue)} / {practiceGoalStats.progressTarget}{' '}
-                  hrs • {practiceGoalStats.progressPct}%
-                </Text>
+                <Text style={styles.rightMuted}>{practiceGoalStats.progressPct}%</Text>
               </Pressable>
 
               <Pressable

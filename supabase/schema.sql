@@ -136,3 +136,20 @@ create policy "avatars_insert_own" on storage.objects
 create policy "avatars_update_own" on storage.objects
   for update to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Waitlist (public landing page sign-ups, e.g. from Wix)
+create table if not exists public.waitlist (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  source text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.waitlist enable row level security;
+
+-- Anonymous visitors may only INSERT their email (no read/update/delete).
+drop policy if exists "waitlist_insert_anon" on public.waitlist;
+create policy "waitlist_insert_anon" on public.waitlist
+  for insert
+  to anon
+  with check (true);
