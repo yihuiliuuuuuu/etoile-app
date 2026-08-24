@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSupabaseOrNull } from '@/lib/supabase';
 import { clearAuthSnapshot } from '@/utils/auth-storage';
 import { clearOnboardingCompleted } from '@/utils/onboarding-storage';
+import { clearMonthlyReportShown, clearReturningUser } from '@/utils/monthly-report-storage';
 import { clearSyncOutbox } from '@/services/sync-outbox';
 import { clearPersistedAvatar } from '@/utils/profile-avatar';
 
@@ -25,6 +26,8 @@ export async function resetAppToFreshExperience(): Promise<void> {
 
   await Promise.all([
     clearOnboardingCompleted(),
+    clearMonthlyReportShown(),
+    clearReturningUser(),
     clearAuthSnapshot(),
     clearPersistedAvatar(),
     clearSyncOutbox(),

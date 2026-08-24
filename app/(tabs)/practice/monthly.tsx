@@ -12,15 +12,21 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PRACTICE_ACCENT } from '@/constants/tab-colors';
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
+import type { AppColorsPalette } from '@/constants/app-colors';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
+import { MonthlyReportBanner } from '@/components/monthly-report-banner';
+import { MonthlyReportBottomSheet } from '@/components/monthly-report-bottom-sheet';
 import { usePracticeLog } from '@/contexts/practice-log-context';
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
+import { useMonthlyReportSheet } from '@/hooks/use-monthly-report-sheet';
 import {
   buildYearMonthlyPracticeChart,
   chartMaxForHours,
   formatHoursLabel,
-  practicePeriodInsightMessage,
   yTicksForMax,
 } from '@/utils/practice-activity';
+import { formatMonthLong, formatMonthShort } from '@/utils/locale-format';
 
 const ACCENT = PRACTICE_ACCENT;
 const CHART_INNER_HEIGHT = 180;
@@ -39,12 +45,31 @@ const CHART_H_SCROLL_VIEWPORT_W = SCREEN_W - 40 - 28;
 export default function MonthlyPracticeDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t, locale } = useTranslation();
   const { entries } = usePracticeLog();
+  const {
+    visible: reportVisible,
+    reportData,
+    openForMonth,
+    close: closeReport,
+  } = useMonthlyReportSheet();
   const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
   const chartHScrollRef = useRef<ScrollView>(null);
   const didInitialChartScroll = useRef(false);
 
-  const monthlyChart = useMemo(() => buildYearMonthlyPracticeChart(entries), [entries]);
+  const monthlyChart = useMemo(() => {
+    const raw = buildYearMonthlyPracticeChart(entries);
+    return raw.map((m) => {
+      const d = new Date(new Date().getFullYear(), m.monthIndex, 1);
+      return {
+        ...m,
+        label: formatMonthShort(d, locale),
+        longLabel: formatMonthLong(d, locale),
+      };
+    });
+  }, [entries, locale]);
   const currentMonthIndex = Math.max(0, monthlyChart.length - 1);
 
   const activeIndex = selectedBarIndex ?? currentMonthIndex;
@@ -63,8 +88,11 @@ export default function MonthlyPracticeDetailScreen() {
   const insightSubtitle = useMemo(() => {
     const current = monthlyChart[activeIndex]?.hours ?? 0;
     const prev = activeIndex > 0 ? monthlyChart[activeIndex - 1]!.hours : null;
-    return practicePeriodInsightMessage(current, prev, 'month');
-  }, [activeIndex, monthlyChart]);
+    if (prev === null) return t('monthlyPractice.insightStart');
+    if (current > prev) return t('monthlyPractice.insightUp');
+    if (current < prev) return t('monthlyPractice.insightDown');
+    return t('monthlyPractice.insightSteady');
+  }, [activeIndex, monthlyChart, t]);
 
   const insightBars = useMemo(() => {
     const thisMonth = monthlyChart[activeIndex];
@@ -76,12 +104,12 @@ export default function MonthlyPracticeDetailScreen() {
     return {
       thisHours: thisH,
       lastHours: lastH,
-      thisLabel: isCurrentMonth ? 'This month' : (thisMonth?.label ?? '—'),
-      lastLabel: lastMonth ? (isCurrentMonth ? 'Last month' : lastMonth.label) : '—',
+      thisLabel: isCurrentMonth ? t('common.thisMonth') : (thisMonth?.label ?? t('common.dash')),
+      lastLabel: lastMonth ? (isCurrentMonth ? t('common.lastMonth') : lastMonth.label) : t('common.dash'),
       thisWidthPct: (thisH / denom) * 100,
       lastWidthPct: (lastH / denom) * 100,
     };
-  }, [activeIndex, monthlyChart, currentMonthIndex]);
+  }, [activeIndex, monthlyChart, currentMonthIndex, t]);
 
   const clearSelection = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -124,20 +152,28 @@ export default function MonthlyPracticeDetailScreen() {
   }, [chartScrollWidth, currentMonthIndex, monthlyChart.length]);
 
   const periodSubtitle =
-    activeIndex === currentMonthIndex ? 'This month' : activeMonth.longLabel;
+    activeIndex === currentMonthIndex ? t('common.thisMonth') : activeMonth.longLabel;
+
+  const isPastMonth = activeIndex !== currentMonthIndex;
+  const chartYear = new Date().getFullYear();
+  const activeMonthDate = new Date(chartYear, activeMonth.monthIndex, 1);
+
+  const openActiveMonthReport = useCallback(() => {
+    openForMonth(chartYear, activeMonth.monthIndex);
+  }, [activeMonth.monthIndex, chartYear, openForMonth]);
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => router.back()}
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
         >
           <Text style={styles.backGlyph}>‹</Text>
         </Pressable>
-        <Text style={styles.screenTitle}>Monthly</Text>
+        <Text style={styles.screenTitle}>{t('monthlyPractice.title')}</Text>
         <View style={styles.topBarSpacer} />
       </View>
 
@@ -149,14 +185,14 @@ export default function MonthlyPracticeDetailScreen() {
         <View style={styles.currentBlock}>
           <View style={styles.hoursRow}>
             <Text style={styles.hoursBig}>{formatHoursLabel(activeMonth.hours)}</Text>
-            <Text style={styles.hoursUnit}>Hours</Text>
+            <Text style={styles.hoursUnit}>{t('common.hours')}</Text>
           </View>
           <Text style={styles.rangeMuted}>{periodSubtitle}</Text>
         </View>
 
         <View style={styles.chartSection}>
           {monthlyChart.length === 0 ? (
-            <Text style={styles.emptyChart}>No practice logged this year yet.</Text>
+            <Text style={styles.emptyChart}>{t('monthlyPractice.empty')}</Text>
           ) : (
             <View style={styles.chartRow}>
               <ScrollView
@@ -172,7 +208,7 @@ export default function MonthlyPracticeDetailScreen() {
                   <Pressable
                     style={[styles.edgeTap, { height: edgeTapHeight }]}
                     onPress={clearSelection}
-                    accessibilityLabel="Clear bar selection"
+                    accessibilityLabel={t('common.clearBarSelection')}
                   />
                   <View
                     style={[styles.chartPlot, { width: chartPlotInnerWidth, minHeight: CHART_PLOT_HEIGHT }]}
@@ -204,11 +240,14 @@ export default function MonthlyPracticeDetailScreen() {
                             <Pressable
                               style={styles.barTapClear}
                               onPress={clearSelection}
-                              accessibilityLabel="Clear selection"
+                              accessibilityLabel={t('common.clearSelection')}
                             />
                             <Pressable
                               accessibilityRole="button"
-                              accessibilityLabel={`${month.label}, ${formatHoursLabel(month.hours)} hours`}
+                              accessibilityLabel={t('monthlyPractice.hoursA11y', {
+                                label: month.label,
+                                hours: formatHoursLabel(month.hours),
+                              })}
                               accessibilityState={{ selected: selectedBarIndex === i }}
                               onPress={() => selectBar(i)}
                               style={styles.barPress}
@@ -230,15 +269,15 @@ export default function MonthlyPracticeDetailScreen() {
                   <Pressable
                     style={[styles.edgeTap, { height: edgeTapHeight }]}
                     onPress={clearSelection}
-                    accessibilityLabel="Clear bar selection"
+                    accessibilityLabel={t('common.clearBarSelection')}
                   />
                 </View>
               </ScrollView>
 
               <View style={styles.yAxis}>
-                {yTicks.map((t) => (
-                  <Text key={t} style={styles.yTick}>
-                    {formatHoursLabel(t)}
+                {yTicks.map((tick) => (
+                  <Text key={tick} style={styles.yTick}>
+                    {formatHoursLabel(tick)}
                   </Text>
                 ))}
               </View>
@@ -246,13 +285,19 @@ export default function MonthlyPracticeDetailScreen() {
           )}
         </View>
 
+        {isPastMonth ? (
+          <MonthlyReportBanner month={activeMonthDate} onPress={openActiveMonthReport} />
+        ) : null}
+
         <View style={styles.highlightCard}>
-          <Text style={styles.highlightTitle}>Monthly Insight</Text>
+          <Text style={styles.highlightTitle}>{t('monthlyPractice.insightTitle')}</Text>
           <Text style={styles.highlightBody}>{insightSubtitle}</Text>
 
           <View style={styles.highlightRows}>
             <View style={styles.hlRow}>
-              <Text style={styles.hlHours}>{formatHoursLabel(insightBars.thisHours)} h</Text>
+              <Text style={styles.hlHours}>
+                {formatHoursLabel(insightBars.thisHours)}{t('monthlyPractice.hoursSuffix')}
+              </Text>
               <View style={[styles.hlTrack, styles.hlTrackThisPeriod]}>
                 <View
                   style={[styles.hlFillThisPeriod, { width: `${insightBars.thisWidthPct}%` }]}
@@ -264,7 +309,9 @@ export default function MonthlyPracticeDetailScreen() {
               </View>
             </View>
             <View style={styles.hlRow}>
-              <Text style={styles.hlHours}>{formatHoursLabel(insightBars.lastHours)} h</Text>
+              <Text style={styles.hlHours}>
+                {formatHoursLabel(insightBars.lastHours)}{t('monthlyPractice.hoursSuffix')}
+              </Text>
               <View style={[styles.hlTrack, styles.hlTrackThisPeriod]}>
                 <View
                   style={[styles.hlFillLastPeriod, { width: `${insightBars.lastWidthPct}%` }]}
@@ -278,14 +325,23 @@ export default function MonthlyPracticeDetailScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {reportData ? (
+        <MonthlyReportBottomSheet
+          visible={reportVisible}
+          reportData={reportData}
+          onClose={closeReport}
+        />
+      ) : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: screenBackground,
+    backgroundColor: c.screenBackground,
   },
   scroll: {
     flex: 1,
@@ -301,14 +357,14 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#e8e8ec',
+    backgroundColor: c.headerCircle,
     alignItems: 'center',
     justifyContent: 'center',
   },
   backGlyph: {
     fontFamily: sfPro,
     fontSize: 28,
-    color: '#333',
+    color: c.headerButtonText,
     fontWeight: weightSemibold,
     marginTop: -2,
     includeFontPadding: false,
@@ -320,7 +376,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 18,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   scrollContent: {
@@ -339,21 +395,21 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 44,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     letterSpacing: letterTight,
   },
   hoursUnit: {
     fontFamily: sfPro,
     fontSize: 18,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     letterSpacing: letterTight,
   },
   rangeMuted: {
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     letterSpacing: letterTight,
     marginTop: 3,
   },
@@ -364,7 +420,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
   },
   chartRow: {
@@ -394,7 +450,7 @@ const styles = StyleSheet.create({
     right: 0,
     height: 1,
     borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: c.border,
     borderStyle: 'dotted',
     opacity: 0.85,
   },
@@ -404,7 +460,7 @@ const styles = StyleSheet.create({
     width: 0,
     height: CHART_INNER_HEIGHT,
     borderLeftWidth: 1,
-    borderLeftColor: '#e0e0e0',
+    borderLeftColor: c.border,
     borderStyle: 'dotted',
     opacity: 0.85,
   },
@@ -429,7 +485,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 12,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     textAlign: 'center',
     width: '100%',
@@ -465,15 +521,15 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 11,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     textAlign: 'right',
     letterSpacing: letterTight,
   },
   highlightCard: {
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     borderRadius: 28,
     padding: 22,
-    shadowColor: '#000',
+    shadowColor: c.shadowColor,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
     shadowRadius: 12,
@@ -483,7 +539,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 17,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     marginBottom: 10,
   },
@@ -491,7 +547,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
     lineHeight: 20,
     marginBottom: 22,
@@ -506,14 +562,14 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 22,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   hlTrack: {
     width: '100%',
     height: INSIGHT_BAR_HEIGHT,
     borderRadius: 12,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: c.progressTrack,
     overflow: 'hidden',
   },
   hlTrackThisPeriod: {
@@ -531,7 +587,7 @@ const styles = StyleSheet.create({
   hlFillLastPeriod: {
     height: '100%',
     borderRadius: 12,
-    backgroundColor: '#e0e0e0',
+    backgroundColor: c.barPast,
     justifyContent: 'center',
     paddingLeft: 10,
     paddingRight: 8,
@@ -548,7 +604,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 12,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   pressed: {

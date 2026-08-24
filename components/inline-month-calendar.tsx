@@ -2,25 +2,12 @@ import * as Haptics from 'expo-haptics';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { AppColorsPalette } from '@/constants/app-colors';
 import { PRACTICE_ACCENT, PRACTICE_ACCENT_SOFT } from '@/constants/tab-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
-
-const MONTH_LABELS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
-
-const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
+import { calendarMonthNames, calendarWeekdayLabels } from '@/utils/locale-format';
 
 function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -45,6 +32,11 @@ export function InlineMonthCalendar({
   accentColor = PRACTICE_ACCENT,
   accentSoftColor = PRACTICE_ACCENT_SOFT,
 }: Props) {
+  const colors = useAppColors();
+  const { t, locale } = useTranslation();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const monthNames = useMemo(() => calendarMonthNames(locale), [locale]);
+  const weekdayLabels = useMemo(() => calendarWeekdayLabels(locale), [locale]);
   const accentStyles = useMemo(
     () =>
       StyleSheet.create({
@@ -55,7 +47,6 @@ export function InlineMonthCalendar({
     [accentColor, accentSoftColor],
   );
   const rows = useMemo(() => {
-    // getDay() is 0=Sun..6=Sat; shift so Monday is the first column.
     const firstDow = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
     const dim = new Date(viewYear, viewMonth + 1, 0).getDate();
     const cells: ({ day: number } | null)[] = [];
@@ -97,12 +88,12 @@ export function InlineMonthCalendar({
       <View style={styles.calTopRule} />
       <View style={styles.monthRow}>
         <Text style={styles.monthTitle}>
-          {MONTH_LABELS[viewMonth]} {viewYear}
+          {monthNames[viewMonth]} {viewYear}
         </Text>
         <View style={styles.monthNav}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Previous month"
+            accessibilityLabel={t('calendar.previousMonth')}
             onPress={goPrev}
             hitSlop={10}
             style={({ pressed }) => [styles.navHit, pressed && styles.pressed]}
@@ -111,7 +102,7 @@ export function InlineMonthCalendar({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Next month"
+            accessibilityLabel={t('calendar.nextMonth')}
             onPress={goNext}
             hitSlop={10}
             style={({ pressed }) => [styles.navHit, pressed && styles.pressed]}
@@ -122,7 +113,7 @@ export function InlineMonthCalendar({
       </View>
 
       <View style={styles.weekRow}>
-        {WEEK_DAYS.map((w) => (
+        {weekdayLabels.map((w) => (
           <Text key={w} style={styles.weekLabel}>
             {w}
           </Text>
@@ -161,14 +152,15 @@ export function InlineMonthCalendar({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   wrap: {
     paddingBottom: 12,
     paddingHorizontal: 2,
   },
   calTopRule: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#ebebeb',
+    backgroundColor: c.border,
     marginBottom: 12,
     marginHorizontal: -4,
   },
@@ -182,7 +174,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 17,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     flexShrink: 1,
   },
@@ -211,7 +203,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 11,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: 0.2,
   },
   weekCells: {
@@ -238,7 +230,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   pressed: {

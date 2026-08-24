@@ -1,19 +1,23 @@
 import { GoalsBottomSheet } from '@/components/goals-bottom-sheet';
+import { GoalProgressCard } from '@/components/goal-progress-card';
 import { ProfileAvatar, profileAvatarBaseStyle } from '@/components/profile-avatar';
 import { PracticeLogSection } from '@/components/practice-log-section';
 import { TabEmptyState } from '@/components/tab-empty-state';
 import { SwipeBetweenTabShell } from '@/components/swipe-between-tab-shell';
 import { PRACTICE_ACCENT } from '@/constants/tab-colors';
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
-import { cycleLabel, useGoals } from '@/contexts/goals-context';
+import type { AppColorsPalette } from '@/constants/app-colors';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
+import { useAppColors } from '@/hooks/use-app-colors';
+import { cycleLabelFromLocale, useTranslation } from '@/contexts/locale-context';
+import { useGoals } from '@/contexts/goals-context';
 import { useAuth } from '@/contexts/auth-context';
 import { usePracticeLog, type PracticeLogEntry } from '@/contexts/practice-log-context';
 import {
   formatGoalHours,
   getPracticeGoalCardStats,
   startOfWeek,
-  weekRangeLabel,
 } from '@/utils/goal-progress';
+import { formatMonthWeekLabel } from '@/utils/locale-format';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useDevReset } from '@/hooks/use-dev-reset';
@@ -88,14 +92,18 @@ function buildLastFourMonthBars(entries: PracticeLogEntry[], now = new Date()) {
 }
 
 export default function PracticeScreen() {
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t, locale } = useTranslation();
   const router = useRouter();
   const [goalsOpen, setGoalsOpen] = useState(false);
   const { practiceGoals } = useGoals();
-  const { onAvatarPress, avatarUri, avatarRevision, isSignedIn } = useAuth();
+  const { onAvatarPress, avatarUri, avatarRevision } = useAuth();
   const { onLongPressTitle } = useDevReset();
   const cloudRefresh = useTabCloudRefresh();
-  const { entries: practiceEntries, loaded, openCreate } = usePracticeLog();
+  const { entries: practiceEntries, loaded } = usePracticeLog();
   const isEmpty = loaded && practiceEntries.length === 0;
+  const startDance = () => router.push({ pathname: '/dance', params: { variant: 'practice' } });
   const practiceGoalStats = useMemo(
     () =>
       getPracticeGoalCardStats(
@@ -112,8 +120,9 @@ export default function PracticeScreen() {
   const currentMonthHours = monthlyBars[monthlyBars.length - 1]?.value ?? 0;
   const currentWeekLabel = useMemo(() => {
     const start = startOfWeek(new Date());
-    return weekRangeLabel(start);
-  }, []);
+    const { month, week } = formatMonthWeekLabel(start, locale);
+    return t('practiceTab.weekLabel', { month, week });
+  }, [locale, t]);
 
   return (
     <SwipeBetweenTabShell active="practice">
@@ -142,18 +151,18 @@ export default function PracticeScreen() {
             <LinearGradient
               pointerEvents="none"
               style={styles.heroGradient}
-              colors={['rgba(0, 0, 0, 0)', 'rgba(241, 242, 245, 0.5)', screenBackground]}
+              colors={['rgba(0, 0, 0, 0)', colors.heroGradientMid, colors.screenBackground]}
               locations={[0, 0.48, 1]}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
             />
             <View style={styles.heroHeader}>
               <Pressable onLongPress={onLongPressTitle} delayLongPress={800}>
-                <Text style={styles.title}>Practice</Text>
+                <Text style={styles.title}>{t('tabs.practice')}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={isSignedIn ? 'Profile' : 'Profile, sign in'}
+                accessibilityLabel={t('common.profile')}
                 onPress={() => onAvatarPress('practice')}
                 style={({ pressed }) => [pressed && styles.avatarPressed]}
               >
@@ -168,53 +177,33 @@ export default function PracticeScreen() {
           </View>
 
           {isEmpty ? (
-            <TabEmptyState variant="practice" onAdd={openCreate} style={styles.cardFirst} />
+            <TabEmptyState variant="practice" onStartDance={startDance} style={styles.cardFirst} />
           ) : (
             <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Yearly goal, open goals editor"
-                onPress={() => setGoalsOpen(true)}
-                style={({ pressed }) => [styles.card, styles.cardFirst, pressed && styles.cardPressed]}
-              >
-                <View style={styles.row}>
-                  <Text style={styles.cardTitle}>✌🏼 {cycleLabel(practiceGoals.cycle)} Goal</Text>
-                  <Text style={styles.link}>Edit</Text>
-                </View>
-                <View style={styles.stats}>
-                  <View style={styles.statColumn}>
-                    <Text style={[styles.big, styles.statBig]}>{practiceGoalStats.yearDisplay}</Text>
-                    <Text style={styles.muted}>This year</Text>
-                  </View>
-                  <View style={styles.statColumn}>
-                    <Text style={[styles.big, styles.statBig]}>
-                      {formatGoalHours(practiceGoalStats.progressTarget)}
-                    </Text>
-                    <Text style={styles.muted}>Goal</Text>
-                  </View>
-                </View>
-                <View style={styles.progressBg}>
-                  <View style={[styles.progressFill, { width: `${practiceGoalStats.progressPct}%` }]} />
-                </View>
-                <Text style={styles.rightMuted}>{practiceGoalStats.progressPct}%</Text>
-              </Pressable>
+              <GoalProgressCard
+                variant="practice"
+                stats={practiceGoalStats}
+                cycleLabel={cycleLabelFromLocale(locale, practiceGoals.cycle)}
+                onOpenGoals={() => setGoalsOpen(true)}
+                style={styles.cardFirst}
+              />
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Weekly hours, open details"
+                accessibilityLabel={t('practiceTab.weeklyA11y')}
                 onPress={() => router.push('/practice/weekly')}
                 style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
               >
                 <View style={styles.row}>
-                  <Text style={styles.cardTitle}>🦾 {currentWeekLabel}</Text>
-                  <Text style={styles.link}>View</Text>
+                  <Text style={styles.cardTitle}>{t('practiceTab.weeklyCard', { label: currentWeekLabel })}</Text>
+                  <Text style={styles.link}>{t('common.view')}</Text>
                 </View>
                 <View style={styles.activityRow}>
                   <View style={styles.activityCountLabeled}>
                     <Text style={[styles.big, styles.activityStatNumber]}>
                       {formatGoalHours(currentWeekHours)}
                     </Text>
-                    <Text style={styles.activityStatLabel}>Hours</Text>
+                    <Text style={styles.activityStatLabel}>{t('common.hours')}</Text>
                   </View>
                   <View style={styles.bars}>
                     {weeklyBars.map((w) => (
@@ -233,20 +222,20 @@ export default function PracticeScreen() {
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Monthly hours, open details"
+                accessibilityLabel={t('practiceTab.monthlyA11y')}
                 onPress={() => router.push('/practice/monthly')}
                 style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
               >
                 <View style={styles.row}>
-                  <Text style={styles.cardTitle}>💪🏼 This month</Text>
-                  <Text style={styles.link}>View</Text>
+                  <Text style={styles.cardTitle}>{t('practiceTab.monthlyCard')}</Text>
+                  <Text style={styles.link}>{t('common.view')}</Text>
                 </View>
                 <View style={styles.activityRow}>
                   <View style={styles.activityCountLabeled}>
                     <Text style={[styles.big, styles.activityStatNumber]}>
                       {formatGoalHours(currentMonthHours)}
                     </Text>
-                    <Text style={styles.activityStatLabel}>Hours</Text>
+                    <Text style={styles.activityStatLabel}>{t('common.hours')}</Text>
                   </View>
                   <View style={styles.bars}>
                     {monthlyBars.map((m) => (
@@ -279,8 +268,9 @@ export default function PracticeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: screenBackground },
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
+  screen: { flex: 1, backgroundColor: c.screenBackground },
   hero: {
     height: 278,
     paddingTop: 88,
@@ -290,7 +280,7 @@ const styles = StyleSheet.create({
   },
   heroBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: screenBackground,
+    backgroundColor: c.screenBackground,
   },
   heroImage: {
     ...StyleSheet.absoluteFillObject,
@@ -330,12 +320,12 @@ const styles = StyleSheet.create({
     height: 58,
     borderRadius: 29,
     overflow: 'hidden',
-    backgroundColor: '#e8e6ed',
+    backgroundColor: c.avatarPlaceholder,
   },
   avatarPressed: {
     opacity: 0.88,
   },
-  card: { backgroundColor: '#fff', borderRadius: 34, marginHorizontal: 16, marginTop: 22, padding: 24 },
+  card: { backgroundColor: c.cardBackground, borderRadius: 34, marginHorizontal: 16, marginTop: 22, padding: 24 },
   cardFirst: { marginTop: -52, zIndex: 2 },
   cardPressed: { opacity: 0.92 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -350,7 +340,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#b8b8b8',
+    color: c.textLink,
     letterSpacing: letterTight,
   },
   stats: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 36, marginBottom: 28 },
@@ -360,7 +350,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 48,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     letterSpacing: letterTight,
   },
   muted: {
@@ -368,15 +358,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
   },
-  progressBg: { height: 16, borderRadius: 8, backgroundColor: '#f0f0f0', overflow: 'hidden' },
+  progressBg: { height: 16, borderRadius: 8, backgroundColor: c.progressTrack, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: PRACTICE_ACCENT, borderRadius: 8 },
   rightMuted: {
     fontFamily: sfPro,
     textAlign: 'right',
-    color: '#b7b7b7',
+    color: c.textSecondary,
     fontWeight: weightSemibold,
     marginTop: 10,
     letterSpacing: letterTight,
@@ -396,12 +386,12 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
     textAlign: 'center',
   },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   bar: { width: 14, borderRadius: 7 },
-  barPast: { backgroundColor: '#f0f0f0' },
+  barPast: { backgroundColor: c.barPast },
   barCurrent: { backgroundColor: PRACTICE_ACCENT },
 });

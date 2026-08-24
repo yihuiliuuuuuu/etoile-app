@@ -1,36 +1,24 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { InlineMonthCalendar } from '@/components/inline-month-calendar';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
+import type { AppColorsPalette } from '@/constants/app-colors';
+import { PRACTICE_TECHNIQUE_KEYS } from '@/constants/technique-keys';
 import { PRACTICE_ACCENT, PRACTICE_ACCENT_SOFT } from '@/constants/tab-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import type { PracticeLogEntry } from '@/contexts/practice-log-context';
 import { useAuth } from '@/contexts/auth-context';
 import { usePracticeLog } from '@/contexts/practice-log-context';
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
+import { formatSheetDate } from '@/utils/locale-format';
 
 const ACCENT = PRACTICE_ACCENT;
 const ACCENT_PILL_BG = PRACTICE_ACCENT_SOFT;
-const TECH_OPTIONS = [
-  'Plié',
-  'Tendu',
-  'Dégagé',
-  'Rond de jambe',
-  'Frappé',
-  'Fondu',
-  'Adagio',
-  'Grand battement',
-  'Pirouette',
-  'Allegro',
-  'Pointe work',
-  'Barre work',
-  'Center work',
-  'Jumps',
-  'Turns',
-] as const;
 
 const DURATION_PRESETS = [30, 60, 90, 120] as const;
 
@@ -40,10 +28,6 @@ function parseDurationMinutes(text: string): number | null {
   if (m) return parseInt(m[1], 10);
   if (/^\d+$/.test(t)) return parseInt(t, 10);
   return null;
-}
-
-function formatSheetDate(d: Date) {
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 function toStartOfDayISO(d: Date) {
@@ -62,6 +46,9 @@ type Props = {
 };
 
 export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Props) {
+  const colors = useAppColors();
+  const { t, locale } = useTranslation();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { addEntry, updateEntry } = usePracticeLog();
   const { notifyEntryCreated, isSignedIn } = useAuth();
   const { translateY, closeAnimated, openAnimated, resetInstant, backdropAnimStyle, screenHeight } =
@@ -142,11 +129,12 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
     setCalendarOpen(false);
   }, []);
 
-  const toggleTech = (name: string) => {
+  const toggleTech = (key: (typeof PRACTICE_TECHNIQUE_KEYS)[number]) => {
     dismissCalendar();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const label = t(`techniques.${key}`);
     setSelectedTech((prev) =>
-      prev.includes(name) ? prev.filter((t) => t !== name) : [...prev, name],
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label],
     );
   };
 
@@ -209,33 +197,33 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
       onClose={dismiss}
       onConfirm={onConfirm}
       confirmAccent={ACCENT}
-      confirmLabel="Save practice"
+      confirmLabel={t('practiceEntry.save')}
       onBackdropPress={onBackdropPress}
       onHardwareBack={onHardwareBack}
       onScrollBeginDrag={dismissCalendar}
     >
           <View style={styles.heroBlock}>
             <Image
-              source={require('@/assets/goals-hero.png')}
+              source={require('@/assets/practice-hero-icon.png')}
               style={styles.heroAvatar}
               contentFit="cover"
-              accessibilityLabel="Practice"
+              accessibilityLabel={t('common.practice')}
             />
-            <Text style={styles.heroTitle}>Practice</Text>
+            <Text style={styles.heroTitle}>{t('practiceEntry.title')}</Text>
           </View>
 
             <View style={styles.fieldCard}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Choose date"
+                accessibilityLabel={t('practiceEntry.chooseDate')}
                 accessibilityState={{ expanded: calendarOpen }}
                 onPress={toggleCalendar}
                 style={({ pressed }) => [styles.fieldRowPressable, pressed && styles.pressed]}
               >
                 <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Date</Text>
+                  <Text style={styles.fieldLabel}>{t('common.date')}</Text>
                   <View style={styles.dateValuePill}>
-                    <Text style={styles.dateValuePillText}>{formatSheetDate(selectedDate)}</Text>
+                    <Text style={styles.dateValuePillText}>{formatSheetDate(selectedDate, locale)}</Text>
                   </View>
                 </View>
               </Pressable>
@@ -258,8 +246,8 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
             <View style={styles.durationCard}>
               <TextInput
                 style={styles.durationInput}
-                placeholder="Duration"
-                placeholderTextColor="#b7b7b7"
+                placeholder={t('common.duration')}
+                placeholderTextColor={colors.placeholder}
                 value={durationText}
                 onChangeText={onDurationTextChange}
                 onFocus={dismissCalendar}
@@ -289,23 +277,24 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
               </View>
             </View>
 
-            <Text style={styles.sectionTitle}>Techniques Practiced</Text>
+            <Text style={styles.sectionTitle}>{t('practiceEntry.techniques')}</Text>
             <View style={styles.chipWrap}>
-              {TECH_OPTIONS.map((name) => {
-                const on = selectedTech.includes(name);
+              {PRACTICE_TECHNIQUE_KEYS.map((key) => {
+                const label = t(`techniques.${key}`);
+                const on = selectedTech.includes(label);
                 return (
                   <Pressable
-                    key={name}
-                    onPress={() => toggleTech(name)}
+                    key={key}
+                    onPress={() => toggleTech(key)}
                     style={({ pressed }) => [
                       styles.chip,
                       on ? styles.chipOn : styles.chipOff,
                       pressed && styles.pressed,
                     ]}
                   >
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{name}</Text>
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
                     {on ? (
-                      <Text style={styles.chipRemove} accessibilityLabel={`Remove ${name}`}>
+                      <Text style={styles.chipRemove} accessibilityLabel={t('practiceEntry.removeTechnique', { name: label })}>
                         {' '}
                         ×
                       </Text>
@@ -318,7 +307,8 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   heroBlock: {
     alignItems: 'center',
     marginBottom: 20,
@@ -327,24 +317,24 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: '#e8e6ed',
+    backgroundColor: c.avatarPlaceholder,
     marginBottom: 12,
   },
   heroTitle: {
     fontFamily: sfPro,
     fontSize: 22,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   fieldCard: {
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     borderRadius: 24,
     paddingHorizontal: 18,
     paddingVertical: 4,
     marginBottom: 22,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#ebebeb',
+    borderColor: c.border,
   },
   fieldRow: {
     flexDirection: 'row',
@@ -359,7 +349,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   dateValuePill: {
@@ -377,20 +367,20 @@ const styles = StyleSheet.create({
     letterSpacing: letterTight,
   },
   durationCard: {
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     borderRadius: 24,
     paddingHorizontal: 18,
     paddingTop: 14,
     paddingBottom: 16,
     marginBottom: 22,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#ebebeb',
+    borderColor: c.border,
   },
   durationInput: {
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     paddingVertical: 10,
     marginBottom: 14,
@@ -410,13 +400,13 @@ const styles = StyleSheet.create({
     backgroundColor: ACCENT,
   },
   durationQuickOff: {
-    backgroundColor: '#f0f0f0',
+    backgroundColor: c.progressTrack,
   },
   durationQuickLabel: {
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   durationQuickLabelOn: {
@@ -426,7 +416,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 17,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     marginBottom: 12,
   },
@@ -447,15 +437,15 @@ const styles = StyleSheet.create({
     backgroundColor: ACCENT,
   },
   chipOff: {
-    backgroundColor: '#fff',
+    backgroundColor: c.chipOffBackground,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#e4e4e4',
+    borderColor: c.chipOffBorder,
   },
   chipText: {
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   chipTextOn: {

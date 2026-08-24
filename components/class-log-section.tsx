@@ -1,23 +1,16 @@
+import { SwipeableLogRow } from '@/components/swipeable-log-row';
+import type { AppColorsPalette } from '@/constants/app-colors';
 import { CLASSES_ACCENT, CLASSES_ACCENT_SOFT } from '@/constants/tab-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import type { ClassLogEntry } from '@/contexts/class-log-context';
 import { useClassLog } from '@/contexts/class-log-context';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
+import type { Locale } from '@/lib/i18n';
+import { formatMonthLong, formatShortDate } from '@/utils/locale-format';
 import { Image } from 'expo-image';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Dimensions,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type View as RNView,
-} from 'react-native';
-
-const MENU_WIDTH = 148;
-const { width: SCREEN_W } = Dimensions.get('window');
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 function startOfDay(d: Date) {
   const x = new Date(d);
@@ -31,14 +24,6 @@ export function isClassUpcoming(dateTimeISO: string) {
   return classDay.getTime() > today.getTime();
 }
 
-function formatEntryDayLabel(iso: string) {
-  return new Date(iso).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
 type MonthGroup = {
   key: string;
   label: string;
@@ -46,12 +31,12 @@ type MonthGroup = {
   order: number;
 };
 
-function buildMonthGroups(entries: ClassLogEntry[]): MonthGroup[] {
+function buildMonthGroups(entries: ClassLogEntry[], locale: Locale): MonthGroup[] {
   const map = new Map<string, { label: string; entries: ClassLogEntry[] }>();
   for (const e of entries) {
     const d = new Date(e.dateTimeISO);
     const key = `${d.getFullYear()}-${d.getMonth()}`;
-    const label = d.toLocaleDateString('en-US', { month: 'long' });
+    const label = formatMonthLong(d, locale);
     if (!map.has(key)) {
       map.set(key, { label, entries: [] });
     }
@@ -75,114 +60,77 @@ function buildMonthGroups(entries: ClassLogEntry[]): MonthGroup[] {
     .sort((a, b) => b.order - a.order);
 }
 
-type MenuAnchor = { top: number; left: number };
-
 function ClassLogCard({
   entry,
+  styles,
+  locale,
   onEdit,
   onDelete,
+  editLabel,
+  deleteTitle,
+  deleteConfirmLabel,
+  classLabel,
+  upcomingLabel,
 }: {
   entry: ClassLogEntry;
+  styles: ReturnType<typeof createStyles>;
+  locale: Locale;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
+  editLabel: string;
+  deleteTitle: string;
+  deleteConfirmLabel: string;
+  classLabel: string;
+  upcomingLabel: string;
 }) {
   const upcoming = isClassUpcoming(entry.dateTimeISO);
-  const menuBtnRef = useRef<RNView>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuAnchor, setMenuAnchor] = useState<MenuAnchor>({ top: 0, left: 0 });
-
-  const closeMenu = useCallback(() => setMenuOpen(false), []);
-
-  const openMenu = useCallback(() => {
-    menuBtnRef.current?.measureInWindow((x, y, width, height) => {
-      const left = Math.min(Math.max(8, x + width - MENU_WIDTH), SCREEN_W - MENU_WIDTH - 8);
-      setMenuAnchor({ top: y + height + 6, left });
-      setMenuOpen(true);
-    });
-  }, []);
-
-  const handleEdit = useCallback(() => {
-    closeMenu();
-    onEdit(entry.id);
-  }, [closeMenu, entry.id, onEdit]);
-
-  const handleDelete = useCallback(() => {
-    closeMenu();
-    Alert.alert('Delete this class?', undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void onDelete(entry.id) },
-    ]);
-  }, [closeMenu, entry.id, onDelete]);
 
   return (
-    <>
+    <SwipeableLogRow
+      editLabel={editLabel}
+      onEdit={() => onEdit(entry.id)}
+      onDelete={() => onDelete(entry.id)}
+      deleteTitle={deleteTitle}
+      deleteConfirmLabel={deleteConfirmLabel}
+    >
       <View style={styles.logCard}>
         <Image
           source={require('@/assets/class-hero.png')}
           style={styles.logAvatar}
           contentFit="cover"
-          accessibilityLabel="Class"
+          accessibilityLabel={classLabel}
         />
         <View style={styles.logBody}>
           <View style={styles.dateRow}>
-            <Text style={styles.logDate}>{formatEntryDayLabel(entry.dateTimeISO)}</Text>
+            <Text style={styles.logDate}>{formatShortDate(new Date(entry.dateTimeISO), locale)}</Text>
             {upcoming ? (
               <View style={styles.upcomingBadge}>
-                <Text style={styles.upcomingText}>Upcoming</Text>
+                <Text style={styles.upcomingText}>{upcomingLabel}</Text>
               </View>
             ) : null}
           </View>
           <Text style={styles.logSchool}>📍 {entry.school}</Text>
           {entry.techniques.length > 0 ? (
             <View style={styles.chipRow}>
-              {entry.techniques.map((t) => (
-                <View key={t} style={styles.logChip}>
-                  <Text style={styles.logChipText}>{t}</Text>
+              {entry.techniques.map((tech) => (
+                <View key={tech} style={styles.logChip}>
+                  <Text style={styles.logChipText}>{tech}</Text>
                 </View>
               ))}
             </View>
           ) : null}
         </View>
-        <View ref={menuBtnRef} collapsable={false}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Class options"
-            accessibilityState={{ expanded: menuOpen }}
-            onPress={openMenu}
-            style={({ pressed }) => [styles.menuBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="ellipsis-vertical" size={20} color="#888" />
-          </Pressable>
-        </View>
       </View>
-
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={closeMenu}>
-        <Pressable style={styles.menuBackdrop} onPress={closeMenu} accessibilityLabel="Dismiss menu" />
-        <View style={[styles.contextMenu, { top: menuAnchor.top, left: menuAnchor.left }]}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleEdit}
-            style={({ pressed }) => [styles.menuItem, styles.menuItemFirst, pressed && styles.pressed]}
-          >
-            <Text style={styles.menuItemText}>Edit</Text>
-          </Pressable>
-          <View style={styles.menuDivider} />
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleDelete}
-            style={({ pressed }) => [styles.menuItem, styles.menuItemLast, pressed && styles.pressed]}
-          >
-            <Text style={styles.menuItemTextDestructive}>Delete</Text>
-          </Pressable>
-        </View>
-      </Modal>
-    </>
+    </SwipeableLogRow>
   );
 }
 
 export function ClassLogSection() {
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t, locale } = useTranslation();
   const { entries, loaded, openEdit, deleteEntry } = useClassLog();
-  const groups = useMemo(() => buildMonthGroups(entries), [entries]);
+  const groups = useMemo(() => buildMonthGroups(entries, locale), [entries, locale]);
 
   if (!loaded || entries.length === 0) {
     return null;
@@ -197,8 +145,15 @@ export function ClassLogSection() {
             <ClassLogCard
               key={entry.id}
               entry={entry}
+              styles={styles}
+              locale={locale}
               onEdit={openEdit}
               onDelete={(id) => void deleteEntry(id)}
+              editLabel={t('classLog.edit')}
+              deleteTitle={t('classLog.deleteTitle')}
+              deleteConfirmLabel={t('common.delete')}
+              classLabel={t('common.class')}
+              upcomingLabel={t('common.upcoming')}
             />
           ))}
         </View>
@@ -207,7 +162,8 @@ export function ClassLogSection() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   section: {
     marginHorizontal: 16,
     marginTop: 36,
@@ -220,20 +176,19 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.sectionHeader,
     letterSpacing: letterTight,
     marginBottom: 10,
   },
   logCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#fff',
+    backgroundColor: c.logCardBackground,
     borderRadius: 22,
     paddingVertical: 14,
     paddingHorizontal: 14,
-    marginBottom: 10,
     gap: 12,
-    shadowColor: '#000',
+    shadowColor: c.shadowColor,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
@@ -243,7 +198,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#e8e6ed',
+    backgroundColor: c.avatarPlaceholder,
   },
   logBody: {
     flex: 1,
@@ -260,7 +215,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   upcomingBadge: {
@@ -280,7 +235,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
     marginBottom: 8,
   },
@@ -290,7 +245,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   logChip: {
-    backgroundColor: '#111',
+    backgroundColor: c.chipBackground,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
@@ -299,58 +254,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 12,
     fontWeight: weightSemibold,
-    color: '#fff',
+    color: c.chipText,
     letterSpacing: letterTight,
-  },
-  menuBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    marginTop: -2,
-  },
-  menuBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'transparent',
-  },
-  contextMenu: {
-    position: 'absolute',
-    width: MENU_WIDTH,
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    paddingVertical: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.14,
-    shadowRadius: 20,
-    elevation: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0,0,0,0.08)',
-  },
-  menuItem: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  menuItemFirst: {},
-  menuItemLast: {},
-  menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#ebebeb',
-    marginHorizontal: 12,
-  },
-  menuItemText: {
-    fontFamily: sfPro,
-    fontSize: 16,
-    fontWeight: weightSemibold,
-    color: '#111',
-    letterSpacing: letterTight,
-  },
-  menuItemTextDestructive: {
-    fontFamily: sfPro,
-    fontSize: 16,
-    fontWeight: weightSemibold,
-    color: '#e53935',
-    letterSpacing: letterTight,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

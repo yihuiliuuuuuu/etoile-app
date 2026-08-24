@@ -1,5 +1,6 @@
 import { BlurView } from 'expo-blur';
-import { type ReactNode, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { type ReactNode, useMemo, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -22,7 +23,12 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SheetBackdrop } from '@/components/sheet-backdrop';
-import { screenBackground, sfPro, weightSemibold } from '@/constants/typography';
+import type { AppColorsPalette } from '@/constants/app-colors';
+import { SHEET_SNAP_BACK } from '@/constants/bottom-sheet-transition';
+import { sfPro, weightSemibold } from '@/constants/typography';
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 
 /** Gap above a full-height sheet so the page behind peeks at the very top (iOS sheet style). */
 const TOP_GAP = 10;
@@ -40,6 +46,8 @@ type Props = {
   onClose: () => void;
   /** Confirm (✓) button. Omit to hide the confirm button. */
   onConfirm?: () => void;
+  /** Header action icon when `onConfirm` is set. Defaults to checkmark. */
+  confirmIcon?: 'check' | 'share';
   confirmAccent: string;
   confirmDisabled?: boolean;
   confirmLabel?: string;
@@ -49,6 +57,10 @@ type Props = {
   onScrollBeginDrag?: () => void;
   scrollRef?: React.Ref<Animated.ScrollView>;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  /** Fraction of screen height for the sheet. Defaults to full height minus top inset. */
+  sheetHeightFraction?: number;
+  /** Vertically center children below the header instead of scrolling. */
+  centerContent?: boolean;
   /** Rendered above the sheet inside the modal (e.g. dialogs/overlays). */
   overlay?: ReactNode;
   children: ReactNode;
@@ -61,29 +73,41 @@ export function BottomSheetScaffold({
   screenHeight,
   onClose,
   onConfirm,
+  confirmIcon = 'check',
   confirmAccent,
   confirmDisabled = false,
-  confirmLabel = 'Confirm',
-  closeLabel = 'Close',
+  confirmLabel,
+  closeLabel,
   onBackdropPress,
   onHardwareBack,
   onScrollBeginDrag,
   scrollRef,
   contentContainerStyle,
+  sheetHeightFraction,
+  centerContent = false,
   overlay,
   children,
 }: Props) {
   const insets = useSafeAreaInsets();
   const keyboard = useAnimatedKeyboard();
+  const colors = useAppColors();
+  const { t } = useTranslation();
+  const resolvedConfirmLabel = confirmLabel ?? t('sheet.confirm');
+  const resolvedCloseLabel = closeLabel ?? t('sheet.close');
+  const colorScheme = useColorScheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const blurTint = colorScheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight';
   const [headerHeight, setHeaderHeight] = useState(HEADER_HEIGHT_ESTIMATE);
 
-  const sheetHeight = screenHeight - insets.top - TOP_GAP;
+  const sheetHeight =
+    sheetHeightFraction != null
+      ? screenHeight * sheetHeightFraction
+      : screenHeight - insets.top - TOP_GAP;
 
   const sheetAnim = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],
   }));
 
-  // Drag the header down to dismiss; release short of the threshold springs back.
   const dragGesture = Gesture.Pan()
     .activeOffsetY(12)
     .failOffsetY(-12)
@@ -96,15 +120,46 @@ export function BottomSheetScaffold({
       if (e.translationY > DRAG_CLOSE_DISTANCE || e.velocityY > DRAG_CLOSE_VELOCITY) {
         runOnJS(onClose)();
       } else {
-        translateY.value = withTiming(0, { duration: 200 });
+        translateY.value = withTiming(0, SHEET_SNAP_BACK);
       }
     });
 
-  // iOS auto-insets the scroll for the keyboard; pad manually on Android.
   const contentAnim = useAnimatedStyle(() => ({
     paddingBottom:
       Math.max(insets.bottom, 16) + 24 + (Platform.OS === 'ios' ? 0 : keyboard.height.value),
   }));
+
+  const bodyContentStyle = [
+    styles.scrollContent,
+    centerContent ? styles.centeredContent : null,
+    !centerContent ? { paddingTop: headerHeight + 4 } : null,
+    contentContainerStyle,
+    !centerContent ? contentAnim : null,
+  ];
+
+  const body = centerContent ? (
+    <View
+      style={[
+        styles.centeredBody,
+        { paddingTop: headerHeight, paddingBottom: Math.max(insets.bottom, 16) },
+      ]}
+    >
+      <View style={bodyContentStyle}>{children}</View>
+    </View>
+  ) : (
+    <Animated.ScrollView
+      ref={scrollRef}
+      style={styles.scroll}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      showsVerticalScrollIndicator={false}
+      onScrollBeginDrag={onScrollBeginDrag}
+      automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+      contentContainerStyle={bodyContentStyle}
+    >
+      {children}
+    </Animated.ScrollView>
+  );
 
   return (
     <Modal
@@ -117,37 +172,24 @@ export function BottomSheetScaffold({
       <GestureHandlerRootView style={styles.modalRoot}>
         <SheetBackdrop animatedStyle={backdropAnimStyle} onPress={onBackdropPress ?? onClose} />
 
-        <Animated.View style={[styles.sheet, { height: sheetHeight }, sheetAnim]}>
-          <Animated.ScrollView
-            ref={scrollRef}
-            style={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            showsVerticalScrollIndicator={false}
-            onScrollBeginDrag={onScrollBeginDrag}
-            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingTop: headerHeight + 4 },
-              contentContainerStyle,
-              contentAnim,
-            ]}
-          >
-            {children}
-          </Animated.ScrollView>
+        <Animated.View
+          style={[styles.sheet, { height: sheetHeight }, sheetAnim]}
+          renderToHardwareTextureAndroid={Platform.OS === 'android'}
+        >
+          {body}
 
           <GestureDetector gesture={dragGesture}>
           <BlurView
             intensity={Platform.OS === 'ios' ? 40 : 80}
-            tint="systemChromeMaterialLight"
+            tint={blurTint}
             style={styles.headerBlur}
             onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
           >
-            <View style={styles.handle} accessibilityLabel="Sheet handle" />
+            <View style={styles.handle} accessibilityLabel={t('sheet.handle')} />
             <View style={styles.header}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={closeLabel}
+                accessibilityLabel={resolvedCloseLabel}
                 onPress={onClose}
                 style={({ pressed }) => [styles.headerCircle, pressed && styles.pressed]}
               >
@@ -156,17 +198,22 @@ export function BottomSheetScaffold({
               {onConfirm ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={confirmLabel}
+                  accessibilityLabel={resolvedConfirmLabel}
                   disabled={confirmDisabled}
                   onPress={onConfirm}
                   style={({ pressed }) => [
                     styles.headerCircle,
-                    { backgroundColor: confirmAccent },
+                    confirmIcon === 'share' && styles.shareCircle,
+                    confirmIcon !== 'share' && { backgroundColor: confirmAccent },
                     confirmDisabled && styles.confirmDisabled,
                     pressed && !confirmDisabled && styles.pressed,
                   ]}
                 >
-                  <Text style={styles.checkGlyph}>✓</Text>
+                  {confirmIcon === 'share' ? (
+                    <Ionicons name="share-outline" size={20} color="#fff" />
+                  ) : (
+                    <Text style={styles.checkGlyph}>✓</Text>
+                  )}
                 </Pressable>
               ) : (
                 <View style={styles.headerCircle} />
@@ -182,17 +229,18 @@ export function BottomSheetScaffold({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   modalRoot: {
     flex: 1,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: screenBackground,
+    backgroundColor: c.screenBackground,
     borderTopLeftRadius: 34,
     borderTopRightRadius: 34,
     overflow: 'hidden',
-    shadowColor: '#000',
+    shadowColor: c.shadowColor,
     shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.12,
     shadowRadius: 24,
@@ -200,6 +248,14 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flex: 1,
+  },
+  centeredBody: {
+    flex: 1,
+  },
+  centeredContent: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -216,7 +272,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 34,
     overflow: 'hidden',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0,0,0,0.06)',
+    borderBottomColor: c.sheetHeaderBorder,
     zIndex: 5,
   },
   handle: {
@@ -224,7 +280,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 5,
     borderRadius: 3,
-    backgroundColor: 'rgba(0,0,0,0.12)',
+    backgroundColor: c.sheetHandle,
     marginBottom: 12,
   },
   header: {
@@ -236,17 +292,20 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#e8e8ec',
+    backgroundColor: c.headerCircle,
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmDisabled: {
     opacity: 0.45,
   },
+  shareCircle: {
+    backgroundColor: '#000',
+  },
   closeGlyph: {
     fontFamily: sfPro,
     fontSize: 26,
-    color: '#333',
+    color: c.headerButtonText,
     fontWeight: weightSemibold,
     marginTop: -2,
     includeFontPadding: false,

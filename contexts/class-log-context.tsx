@@ -40,7 +40,9 @@ type ClassLogContextValue = {
   openCreate: () => void;
   openEdit: (id: string) => void;
   closeEditor: () => void;
-  addEntry: (entry: Omit<ClassLogEntry, 'id' | 'createdAtISO' | 'updatedAtISO'>) => Promise<void>;
+  addEntry: (
+    entry: Omit<ClassLogEntry, 'id' | 'createdAtISO' | 'updatedAtISO'>,
+  ) => Promise<void>;
   updateEntry: (
     id: string,
     patch: Omit<ClassLogEntry, 'id' | 'createdAtISO' | 'updatedAtISO'>,
@@ -137,6 +139,7 @@ export function ClassLogProvider({ children }: { children: ReactNode }) {
   const addEntry = useCallback(
     async (partial: Omit<ClassLogEntry, 'id' | 'createdAtISO' | 'updatedAtISO'>) => {
       const now = new Date().toISOString();
+
       const item: ClassLogEntry = {
         ...partial,
         id: createId(),
@@ -173,31 +176,27 @@ export function ClassLogProvider({ children }: { children: ReactNode }) {
   const updateEntry = useCallback(
     async (id: string, patch: Omit<ClassLogEntry, 'id' | 'createdAtISO' | 'updatedAtISO'>) => {
       const now = new Date().toISOString();
-      let updated: ClassLogEntry | null = null;
+      const existing = entries.find((e) => e.id === id);
+      if (!existing) return;
+      const updated: ClassLogEntry = { ...existing, ...patch, updatedAtISO: now };
 
       setEntries((prev) => {
-        const next = prev.map((e) => {
-          if (e.id !== id) return e;
-          updated = { ...e, ...patch, updatedAtISO: now };
-          return updated;
-        });
+        const next = prev.map((e) => (e.id === id ? updated : e));
         void persistLocal(next);
         return next;
       });
 
-      if (updated) {
-        const uid = await getSyncUserId();
-        if (uid) {
-          try {
-            await updateClassEntryRemote(uid, updated);
-          } catch (err) {
-            console.warn('[class-log] cloud update failed', err);
-            await enqueueClassUpsert(uid, updated).catch(() => {});
-          }
+      const uid = await getSyncUserId();
+      if (uid) {
+        try {
+          await updateClassEntryRemote(uid, updated);
+        } catch (err) {
+          console.warn('[class-log] cloud update failed', err);
+          await enqueueClassUpsert(uid, updated).catch(() => {});
         }
       }
     },
-    [],
+    [entries],
   );
 
   const deleteEntry = useCallback(

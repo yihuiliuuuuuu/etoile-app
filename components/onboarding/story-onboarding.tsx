@@ -1,17 +1,16 @@
-import {
-  ONBOARDING_CTA_BOTTOM_TEXT,
-  ONBOARDING_CTA_TOP_TEXT,
-  ONBOARDING_SLIDES,
-  ONBOARDING_STORY_DURATION_MS,
-  type OnboardingSlide,
-} from '@/constants/onboarding-slides';
+import { ONBOARDING_STORY_DURATION_MS, type OnboardingSlide } from '@/constants/onboarding-slides';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
+import { useTranslation } from '@/contexts/locale-context';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dimensions, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing,
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
@@ -21,15 +20,35 @@ import { BrandStoryBackground } from '@/components/onboarding/brand-story-backgr
 import { StoryProgressBars } from '@/components/onboarding/story-progress-bars';
 import { setOnboardingCompleted } from '@/utils/onboarding-storage';
 
-const SLIDE_COUNT = ONBOARDING_SLIDES.length;
 const HOLD_THRESHOLD_MS = 220;
-const { width: SCREEN_W } = Dimensions.get('window');
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+const DISMISS_DISTANCE = 140;
+const DISMISS_VELOCITY = 900;
 
 type OnboardingPhase = 'stories' | 'cta';
+
+function buildOnboardingSlides(t: (key: string) => string): OnboardingSlide[] {
+  return [
+    {
+      id: '01',
+      kind: 'brand',
+      title: t('onboarding.brandTitle'),
+      subtitle: t('onboarding.brandSubtitle'),
+    },
+    { id: '02', kind: 'body', text: t('onboarding.slide02') },
+    { id: '03', kind: 'body', text: t('onboarding.slide03') },
+    { id: '04', kind: 'body', text: t('onboarding.slide04') },
+    { id: '05', kind: 'body', text: t('onboarding.slide05') },
+    { id: '07', kind: 'body', text: t('onboarding.slide07') },
+  ];
+}
 
 export function StoryOnboarding() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const slides = useMemo(() => buildOnboardingSlides(t), [t]);
+  const slideCount = slides.length;
   const [phase, setPhase] = useState<OnboardingPhase>('stories');
   const [index, setIndex] = useState(0);
   const progress = useSharedValue(0);
@@ -63,6 +82,32 @@ export function StoryOnboarding() {
     }
   }, [clearStoryTimer, router]);
 
+  const dragY = useSharedValue(0);
+
+  const dismissGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY([-20, 20])
+        .onUpdate((e) => {
+          dragY.value = Math.max(0, e.translationY);
+        })
+        .onEnd((e) => {
+          if (e.translationY > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY) {
+            dragY.value = withTiming(SCREEN_H, { duration: 220 }, (finished) => {
+              if (finished) runOnJS(finishOnboarding)();
+            });
+          } else {
+            dragY.value = withTiming(0, { duration: 180 });
+          }
+        }),
+    [dragY, finishOnboarding],
+  );
+
+  const dragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: dragY.value }],
+    opacity: interpolate(dragY.value, [0, SCREEN_H * 0.6], [1, 0.4], 'clamp'),
+  }));
+
   const showCtaScreen = useCallback(() => {
     if (finishingRef.current) return;
     clearStoryTimer();
@@ -73,7 +118,7 @@ export function StoryOnboarding() {
   const goToIndex = useCallback(
     (next: number) => {
       if (finishingRef.current) return;
-      if (next >= SLIDE_COUNT) {
+      if (next >= slideCount) {
         showCtaScreen();
         return;
       }
@@ -83,7 +128,7 @@ export function StoryOnboarding() {
       indexRef.current = next;
       setIndex(next);
     },
-    [clearStoryTimer, showCtaScreen],
+    [clearStoryTimer, showCtaScreen, slideCount],
   );
 
   const startStoryTimer = useCallback(() => {
@@ -96,14 +141,14 @@ export function StoryOnboarding() {
 
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      const onLastSlide = indexRef.current === SLIDE_COUNT - 1;
+      const onLastSlide = indexRef.current === slideCount - 1;
       if (onLastSlide) {
         showCtaScreen();
       } else {
         goToIndex(indexRef.current + 1);
       }
     }, ONBOARDING_STORY_DURATION_MS);
-  }, [clearStoryTimer, goToIndex, progress, showCtaScreen]);
+  }, [clearStoryTimer, goToIndex, progress, showCtaScreen, slideCount]);
 
   useEffect(() => {
     if (phase !== 'stories') return;
@@ -113,7 +158,7 @@ export function StoryOnboarding() {
 
   const handleTapAt = useCallback(
     (locationX: number) => {
-      const onLastSlide = indexRef.current === SLIDE_COUNT - 1;
+      const onLastSlide = indexRef.current === slideCount - 1;
       if (onLastSlide) {
         if (locationX < SCREEN_W * 0.33) {
           goToIndex(indexRef.current - 1);
@@ -128,7 +173,7 @@ export function StoryOnboarding() {
         goToIndex(indexRef.current + 1);
       }
     },
-    [goToIndex, showCtaScreen],
+    [goToIndex, showCtaScreen, slideCount],
   );
 
   const onPressIn = useCallback(() => {
@@ -160,58 +205,62 @@ export function StoryOnboarding() {
 
   if (phase === 'cta') {
     return (
-      <View style={styles.screen}>
-        <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="none">
-          <StoryProgressBars
-            count={SLIDE_COUNT}
-            activeIndex={SLIDE_COUNT - 1}
-            progress={progress}
+      <GestureDetector gesture={dismissGesture}>
+        <Animated.View style={[styles.screen, dragStyle]}>
+          <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="none">
+            <StoryProgressBars
+              count={slideCount}
+              activeIndex={slideCount - 1}
+              progress={progress}
+            />
+          </View>
+
+          <View style={styles.content} pointerEvents="none">
+            <View style={styles.ctaBlock}>
+              <Text style={styles.bodyText}>{t('onboarding.ctaTop')}</Text>
+              <View style={styles.ctaFooter}>
+                <Text style={styles.ctaArrow}>→</Text>
+                <Text style={styles.bodyText}>{t('onboarding.ctaBottom')}</Text>
+              </View>
+            </View>
+          </View>
+
+          <Pressable
+            style={styles.tapSurface}
+            onPress={() => void finishOnboarding()}
+            accessibilityRole="button"
+            accessibilityLabel={t('onboarding.beginA11y')}
           />
+        </Animated.View>
+      </GestureDetector>
+    );
+  }
+
+  const slide = slides[index]!;
+  const isBrandSlide = slide.kind === 'brand';
+
+  return (
+    <GestureDetector gesture={dismissGesture}>
+      <Animated.View style={[styles.screen, dragStyle]}>
+        <BrandStoryBackground visible={isBrandSlide} />
+
+        <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="none">
+          <StoryProgressBars count={slideCount} activeIndex={index} progress={progress} />
         </View>
 
         <View style={styles.content} pointerEvents="none">
-          <View style={styles.ctaBlock}>
-            <Text style={styles.bodyText}>{ONBOARDING_CTA_TOP_TEXT}</Text>
-            <View style={styles.ctaFooter}>
-              <Text style={styles.ctaArrow}>→</Text>
-              <Text style={styles.bodyText}>{ONBOARDING_CTA_BOTTOM_TEXT}</Text>
-            </View>
-          </View>
+          <SlideContent slide={slide} />
         </View>
 
         <Pressable
           style={styles.tapSurface}
-          onPress={() => void finishOnboarding()}
-          accessibilityRole="button"
-          accessibilityLabel="Let's begin your journey"
+          onPressIn={onPressIn}
+          onPress={(e) => onPress(e.nativeEvent.locationX)}
+          onPressOut={onPressOut}
+          accessibilityLabel={t('onboarding.storyNavA11y')}
         />
-      </View>
-    );
-  }
-
-  const slide = ONBOARDING_SLIDES[index]!;
-  const isBrandSlide = slide.kind === 'brand';
-
-  return (
-    <View style={styles.screen}>
-      <BrandStoryBackground visible={isBrandSlide} />
-
-      <View style={[styles.top, { paddingTop: insets.top + 8 }]} pointerEvents="none">
-        <StoryProgressBars count={SLIDE_COUNT} activeIndex={index} progress={progress} />
-      </View>
-
-      <View style={styles.content} pointerEvents="none">
-        <SlideContent slide={slide} />
-      </View>
-
-      <Pressable
-        style={styles.tapSurface}
-        onPressIn={onPressIn}
-        onPress={(e) => onPress(e.nativeEvent.locationX)}
-        onPressOut={onPressOut}
-        accessibilityLabel="Story navigation"
-      />
-    </View>
+      </Animated.View>
+    </GestureDetector>
   );
 }
 

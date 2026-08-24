@@ -23,3 +23,16 @@ export async function insertUserSchool(userId: string, name: string): Promise<vo
     throw error;
   }
 }
+
+export async function deleteUserSchool(userId: string, name: string): Promise<void> {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+
+  const { error } = await getSupabase()
+    .from('user_schools')
+    .delete()
+    .eq('user_id', userId)
+    .eq('name', trimmed);
+
+  if (error) throw error;
+}

@@ -1,19 +1,21 @@
 import { FloatingTabNav } from '@/components/floating-tab-nav';
+import { FabSpeedDial } from '@/components/fab-speed-dial';
 import { ClassEntryBottomSheet } from '@/components/class-entry-bottom-sheet';
+import { MonthlyReportBottomSheet } from '@/components/monthly-report-bottom-sheet';
 import { PracticeEntryBottomSheet } from '@/components/practice-entry-bottom-sheet';
-import { AuthProvider } from '@/contexts/auth-context';
-import { ClassLogProvider, useClassLog } from '@/contexts/class-log-context';
-import { GoalsProvider } from '@/contexts/goals-context';
-import { PracticeLogProvider, usePracticeLog } from '@/contexts/practice-log-context';
+import { useTranslation } from '@/contexts/locale-context';
+import { useClassLog } from '@/contexts/class-log-context';
+import { usePracticeLog } from '@/contexts/practice-log-context';
 import { CLASSES_ACCENT, PRACTICE_ACCENT } from '@/constants/tab-colors';
-import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
-import { Tabs, usePathname } from 'expo-router';
+import { Tabs, usePathname, useRouter } from 'expo-router';
 import { useCallback, useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { FloatingTabId } from '@/components/tab-nav-types';
+import { useMonthlyReportTrigger } from '@/hooks/use-monthly-report-trigger';
 
 function TabLayoutInner() {
+  const { t } = useTranslation();
   const pathname = usePathname();
   const {
     isEditorVisible: practiceEditorVisible,
@@ -27,6 +29,8 @@ function TabLayoutInner() {
     openCreate: openClassCreate,
     closeEditor: closeClassEditor,
   } = useClassLog();
+  const { visible: monthlyReportVisible, dismiss: dismissMonthlyReport, reportData } =
+    useMonthlyReportTrigger();
 
   const activeTab = useMemo((): FloatingTabId => {
     const p = pathname ?? '';
@@ -41,6 +45,11 @@ function TabLayoutInner() {
     }
   }, [activeTab, openClassCreate, openPracticeCreate]);
 
+  const router = useRouter();
+  const onStartDance = useCallback(() => {
+    router.push({ pathname: '/dance', params: { variant: activeTab } });
+  }, [activeTab, router]);
+
   return (
       <View style={styles.root}>
         <Tabs
@@ -50,23 +59,19 @@ function TabLayoutInner() {
           }}
         >
           <Tabs.Screen name="index" options={{ href: null }} />
-          <Tabs.Screen name="classes" options={{ title: 'Classes' }} />
-          <Tabs.Screen name="practice" options={{ title: 'Practice' }} />
+          <Tabs.Screen name="classes" options={{ title: t('tabs.classes') }} />
+          <Tabs.Screen name="practice" options={{ title: t('tabs.practice') }} />
         </Tabs>
 
       <FloatingTabNav active={activeTab} />
 
-      <TouchableOpacity
-        style={[
-          styles.fab,
-          { backgroundColor: activeTab === 'practice' ? PRACTICE_ACCENT : CLASSES_ACCENT },
-        ]}
-        onPress={openFabSheet}
-        accessibilityRole="button"
-        accessibilityLabel={activeTab === 'practice' ? 'Add practice' : 'Add class'}
-      >
-        <Text style={styles.plus}>＋</Text>
-      </TouchableOpacity>
+      <FabSpeedDial
+        accent={activeTab === 'practice' ? PRACTICE_ACCENT : CLASSES_ACCENT}
+        addLabel={activeTab === 'practice' ? t('fab.addPractice') : t('fab.addClass')}
+        startDanceLabel={activeTab === 'practice' ? t('fab.startPractice') : t('fab.startClass')}
+        onAdd={openFabSheet}
+        onStartDance={onStartDance}
+      />
 
       <PracticeEntryBottomSheet
         visible={practiceEditorVisible}
@@ -78,41 +83,19 @@ function TabLayoutInner() {
         editingEntry={classEditingEntry}
         onClose={closeClassEditor}
       />
+      <MonthlyReportBottomSheet
+        visible={monthlyReportVisible}
+        reportData={reportData}
+        onClose={dismissMonthlyReport}
+      />
       </View>
   );
 }
 
 export default function TabLayout() {
-  return (
-    <AuthProvider>
-      <GoalsProvider>
-        <PracticeLogProvider>
-          <ClassLogProvider>
-            <TabLayoutInner />
-          </ClassLogProvider>
-        </PracticeLogProvider>
-      </GoalsProvider>
-    </AuthProvider>
-  );
+  return <TabLayoutInner />;
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  fab: {
-    position: 'absolute',
-    right: 26,
-    bottom: 28,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  plus: {
-    fontFamily: sfPro,
-    color: 'white',
-    fontSize: 38,
-    fontWeight: weightSemibold,
-    letterSpacing: letterTight,
-  },
 });

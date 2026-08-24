@@ -1,14 +1,18 @@
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { useCallback, useMemo } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isExpoUINativeModuleAvailable } from '@/components/is-expo-ui-available';
 import type { FloatingTabId } from '@/components/tab-nav-types';
+import { floatingChromeBottom } from '@/constants/floating-chrome-inset';
 import { CLASSES_ACCENT, PRACTICE_ACCENT } from '@/constants/tab-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
+import { useTranslation } from '@/contexts/locale-context';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export type { FloatingTabId };
 
@@ -16,8 +20,112 @@ type Props = {
   active: FloatingTabId;
 };
 
+function TabNavGlassShell({
+  isDark,
+  shellBorder,
+  children,
+}: {
+  isDark: boolean;
+  shellBorder: string;
+  children: ReactNode;
+}) {
+  const shellStyle = [styles.blurShell, { borderColor: shellBorder }];
+
+  if (Platform.OS === 'ios') {
+    const blurTint = isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight';
+    return (
+      <BlurView intensity={68} tint={blurTint} style={shellStyle}>
+        {children}
+      </BlurView>
+    );
+  }
+
+  // Android: use a solid frosted fill instead of expo-blur's experimental
+  // dimezisBlurView, which fails to clip to this container in Expo Go and bleeds
+  // a full-screen translucent tint over the whole app (very visible in dark mode).
+  const frostedBase = isDark ? 'rgba(28, 28, 30, 0.9)' : 'rgba(255, 255, 255, 0.86)';
+
+  return <View style={[shellStyle, { backgroundColor: frostedBase }]}>{children}</View>;
+}
+
+type TabSegmentProps = {
+  id: FloatingTabId;
+  active: FloatingTabId;
+  accent: string;
+  glyph: string;
+  label: string;
+  inactiveColor: string;
+  activeGlass: string;
+  activeGlassBorder: string;
+  onPress: () => void;
+};
+
+function TabSegment({
+  id,
+  active,
+  accent,
+  glyph,
+  label,
+  inactiveColor,
+  activeGlass,
+  activeGlassBorder,
+  onPress,
+}: TabSegmentProps) {
+  const isActive = active === id;
+
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: isActive }}
+      onPress={onPress}
+      style={styles.hit}
+    >
+      {({ pressed }) => (
+        <View
+          style={[
+            styles.segment,
+            {
+              backgroundColor: isActive ? activeGlass : 'transparent',
+              borderColor: isActive ? activeGlassBorder : 'transparent',
+            },
+            isActive && styles.segmentActive,
+            pressed && styles.segmentPressed,
+          ]}
+        >
+          <Text style={[styles.glyph, { color: inactiveColor }, isActive && { color: accent }]}>
+            {glyph}
+          </Text>
+          <Text style={[styles.label, { color: inactiveColor }, isActive && { color: accent }]}>
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
 function BlurFloatingTabNav({ active }: Props) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const bottom = floatingChromeBottom(insets.bottom);
+  const { t } = useTranslation();
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const inactiveColor = isDark ? '#d1d1d6' : '#333333';
+  const shellBorder = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.85)';
+  const activeGlass = Platform.select({
+    ios: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.72)',
+    android: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.82)',
+    default: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.72)',
+  })!;
+  const activeGlassBorder =
+    Platform.OS === 'android'
+      ? isDark
+        ? 'rgba(255, 255, 255, 0.22)'
+        : 'rgba(0, 0, 0, 0.07)'
+      : isDark
+        ? 'rgba(255, 255, 255, 0.2)'
+        : 'rgba(255, 255, 255, 0.98)';
 
   const goClasses = useCallback(() => {
     if (active === 'classes') return;
@@ -32,79 +140,31 @@ function BlurFloatingTabNav({ active }: Props) {
   }, [active, router]);
 
   return (
-    <View style={styles.shellShadow} pointerEvents="box-none">
-      <BlurView
-        intensity={Platform.OS === 'ios' ? 68 : 54}
-        tint="systemChromeMaterialLight"
-        style={styles.blurShell}
-      >
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: active === 'classes' }}
+    <View style={[styles.shellShadow, { bottom }]} pointerEvents="box-none">
+      <TabNavGlassShell isDark={isDark} shellBorder={shellBorder}>
+        <TabSegment
+          id="classes"
+          active={active}
+          accent={CLASSES_ACCENT}
+          glyph="◆"
+          label={t('tabs.classes')}
+          inactiveColor={inactiveColor}
+          activeGlass={activeGlass}
+          activeGlassBorder={activeGlassBorder}
           onPress={goClasses}
-          style={styles.hit}
-        >
-          {({ pressed }) => (
-            <View
-              style={[
-                styles.fallbackGlass,
-                active === 'classes' && styles.fallbackGlassActive,
-                pressed && styles.segmentPressed,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.glyph,
-                  active === 'classes' && { color: CLASSES_ACCENT },
-                ]}
-              >
-                ◆
-              </Text>
-              <Text
-                style={[
-                  styles.label,
-                  active === 'classes' && { color: CLASSES_ACCENT },
-                ]}
-              >
-                Classes
-              </Text>
-            </View>
-          )}
-        </Pressable>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: active === 'practice' }}
+        />
+        <TabSegment
+          id="practice"
+          active={active}
+          accent={PRACTICE_ACCENT}
+          glyph="●"
+          label={t('tabs.practice')}
+          inactiveColor={inactiveColor}
+          activeGlass={activeGlass}
+          activeGlassBorder={activeGlassBorder}
           onPress={goPractice}
-          style={styles.hit}
-        >
-          {({ pressed }) => (
-            <View
-              style={[
-                styles.fallbackGlass,
-                active === 'practice' && styles.fallbackGlassActive,
-                pressed && styles.segmentPressed,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.glyph,
-                  active === 'practice' && { color: PRACTICE_ACCENT },
-                ]}
-              >
-                ●
-              </Text>
-              <Text
-                style={[
-                  styles.label,
-                  active === 'practice' && { color: PRACTICE_ACCENT },
-                ]}
-              >
-                Practice
-              </Text>
-            </View>
-          )}
-        </Pressable>
-      </BlurView>
+        />
+      </TabNavGlassShell>
     </View>
   );
 }
@@ -130,7 +190,6 @@ const styles = StyleSheet.create({
   shellShadow: {
     position: 'absolute',
     left: 16,
-    bottom: 28,
     width: 216,
     height: 62,
     shadowColor: '#000',
@@ -146,7 +205,6 @@ const styles = StyleSheet.create({
     padding: 4,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth * 2,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
     ...(Platform.OS === 'ios' ? { borderCurve: 'continuous' as const } : {}),
   },
   hit: {
@@ -156,34 +214,37 @@ const styles = StyleSheet.create({
   segmentPressed: {
     transform: [{ scale: 0.97 }],
   },
-  fallbackGlass: {
+  segment: {
     flex: 1,
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
-  },
-  fallbackGlassActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.98)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
   },
+  segmentActive: Platform.select({
+    ios: {
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.08,
+      shadowRadius: 3,
+    },
+    android: {
+      elevation: 1,
+    },
+    default: {},
+  }),
   glyph: {
     fontFamily: sfPro,
-    color: '#333',
     fontSize: 22,
     letterSpacing: letterTight,
+    ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
   },
   label: {
     fontFamily: sfPro,
-    color: '#222',
     fontSize: 10,
     fontWeight: weightSemibold,
     letterSpacing: -0.35,
+    ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
   },
 });

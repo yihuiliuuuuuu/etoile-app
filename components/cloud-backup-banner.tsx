@@ -1,12 +1,17 @@
-import { useAuth } from '@/contexts/auth-context';
-import { getCloudSetupMessage } from '@/lib/env';
-import { getSchemaSetupMessage } from '@/services/supabase-health';
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import type { AppColorsPalette } from '@/constants/app-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
+import { useAuth } from '@/contexts/auth-context';
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
 
 /** Warns when cloud backup cannot save or restore data (env, schema, or storage). */
 export function CloudBackupBanner() {
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t } = useTranslation();
   const { loaded, cloudBackupEnabled, supabaseHealth } = useAuth();
 
   if (!loaded || !supabaseHealth) return null;
@@ -15,8 +20,8 @@ export function CloudBackupBanner() {
     if (!__DEV__) return null;
     return (
       <View style={styles.banner} accessibilityRole="alert">
-        <Text style={styles.title}>Cloud backup off</Text>
-        <Text style={styles.body}>{getCloudSetupMessage()}</Text>
+        <Text style={styles.title}>{t('cloudBackup.offTitle')}</Text>
+        <Text style={styles.body}>{t('cloudBackup.setupMessage')}</Text>
       </View>
     );
   }
@@ -24,26 +29,27 @@ export function CloudBackupBanner() {
   if (!supabaseHealth.reachable) {
     return (
       <View style={styles.banner} accessibilityRole="alert">
-        <Text style={styles.title}>Cloud backup paused</Text>
+        <Text style={styles.title}>{t('cloudBackup.pausedTitle')}</Text>
         <Text style={styles.body}>
-          Can&apos;t reach your Supabase project. Your data is safe on this device and will sync once
-          the connection is back.
-          {__DEV__
-            ? '\n\nDev note: the project host did not resolve. The Supabase project in .env may be paused or deleted — open the Supabase Dashboard, resume/create the project, then update EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY and restart with: npx expo start -c'
-            : ''}
+          {t('cloudBackup.pausedBody')}
+          {__DEV__ ? `\n\n${t('cloudBackup.pausedDevNote')}` : ''}
         </Text>
       </View>
     );
   }
 
   if (!supabaseHealth.schemaReady) {
+    const tables =
+      supabaseHealth.missingTables.length > 0
+        ? supabaseHealth.missingTables.join(', ')
+        : 'database tables';
     return (
       <View style={[styles.banner, styles.bannerCritical]} accessibilityRole="alert">
-        <Text style={styles.titleCritical}>Database not set up</Text>
+        <Text style={styles.titleCritical}>{t('cloudBackup.schemaTitle')}</Text>
         <Text style={styles.bodyCritical}>
-          {getSchemaSetupMessage(supabaseHealth.missingTables)}
+          {t('cloudBackup.schemaMessage', { tables })}
           {'\n\n'}
-          Until this is done, classes and avatars only stay on this device and disappear after Reset.
+          {t('cloudBackup.schemaTail')}
         </Text>
       </View>
     );
@@ -52,11 +58,8 @@ export function CloudBackupBanner() {
   if (!supabaseHealth.avatarsBucketReady) {
     return (
       <View style={styles.banner} accessibilityRole="alert">
-        <Text style={styles.title}>Avatars bucket missing</Text>
-        <Text style={styles.body}>
-          In Supabase Dashboard → Storage, create a public bucket named avatars (or re-run the
-          storage section at the bottom of supabase/schema.sql).
-        </Text>
+        <Text style={styles.title}>{t('cloudBackup.avatarsTitle')}</Text>
+        <Text style={styles.body}>{t('cloudBackup.avatarsBody')}</Text>
       </View>
     );
   }
@@ -64,26 +67,27 @@ export function CloudBackupBanner() {
   return null;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   banner: {
     marginHorizontal: 20,
     marginBottom: 12,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: '#FFF4E5',
+    backgroundColor: c.warningBannerBackground,
     borderWidth: 1,
-    borderColor: '#F5C26B',
+    borderColor: c.warningBannerBorder,
   },
   bannerCritical: {
-    backgroundColor: '#FFEBEE',
-    borderColor: '#E57373',
+    backgroundColor: c.criticalBannerBackground,
+    borderColor: c.criticalBannerBorder,
   },
   title: {
     fontFamily: sfPro,
     fontWeight: weightSemibold,
     fontSize: 14,
     letterSpacing: letterTight,
-    color: '#8A5A00',
+    color: c.warningBannerTitle,
     marginBottom: 4,
   },
   titleCritical: {
@@ -91,19 +95,19 @@ const styles = StyleSheet.create({
     fontWeight: weightSemibold,
     fontSize: 14,
     letterSpacing: letterTight,
-    color: '#B71C1C',
+    color: c.criticalBannerTitle,
     marginBottom: 4,
   },
   body: {
     fontFamily: sfPro,
     fontSize: 12,
     lineHeight: 17,
-    color: '#6B4E12',
+    color: c.warningBannerBody,
   },
   bodyCritical: {
     fontFamily: sfPro,
     fontSize: 12,
     lineHeight: 17,
-    color: '#7F1D1D',
+    color: c.criticalBannerBody,
   },
 });

@@ -78,6 +78,39 @@ export async function updateSignUpPromptShown(userId: string, shown: boolean): P
   if (error) throw error;
 }
 
+/**
+ * Removes all of the user's cloud data. Row deletes rely on RLS ("users can
+ * delete their own rows"). Removing the auth user itself requires a
+ * SECURITY DEFINER `delete_user` SQL function in Supabase — called best-effort.
+ */
+export async function deleteAccountData(userId: string): Promise<void> {
+  const supabase = getSupabase();
+
+  await Promise.all([
+    supabase.from('practice_entries').delete().eq('user_id', userId),
+    supabase.from('class_entries').delete().eq('user_id', userId),
+    supabase.from('user_goals').delete().eq('user_id', userId),
+    supabase.from('user_schools').delete().eq('user_id', userId),
+  ]);
+
+  try {
+    await supabase.storage.from('avatars').remove([`${userId}/avatar.jpg`]);
+  } catch (err) {
+    logSupabaseFailure('[profile] avatar delete failed', err, { userId });
+  }
+
+  await supabase.from('profiles').delete().eq('id', userId);
+
+  const { error } = await supabase.rpc('delete_user');
+  if (error) {
+    logSupabaseFailure('[profile] auth user delete rpc failed', error, {
+      userId,
+      code: error.code,
+      message: error.message,
+    });
+  }
+}
+
 async function readLocalImageBytes(localUri: string): Promise<ArrayBuffer> {
   const path = stripUriQuery(localUri);
   const base64 = await FileSystem.readAsStringAsync(path, {

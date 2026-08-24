@@ -12,11 +12,13 @@ export function SheetBackdrop({ animatedStyle, onPress }: Props) {
   return (
     <Pressable style={styles.backdropPress} onPress={onPress}>
       <Animated.View style={[StyleSheet.absoluteFill, animatedStyle]}>
-        <BlurView
-          intensity={Platform.OS === 'ios' ? 36 : 28}
-          tint="systemChromeMaterialLight"
-          style={StyleSheet.absoluteFill}
-        />
+        {Platform.OS === 'ios' ? (
+          <BlurView
+            intensity={36}
+            tint="systemChromeMaterialLight"
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
         <View style={styles.backdropDim} />
       </Animated.View>
     </Pressable>
@@ -29,6 +31,6 @@ const styles = StyleSheet.create({
   },
   backdropDim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    backgroundColor: Platform.OS === 'android' ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.18)',
   },
 });

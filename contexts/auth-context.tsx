@@ -1,11 +1,13 @@
 import { AuthBottomSheet, type AuthSheetMode, type AuthSheetVariant } from '@/components/auth-bottom-sheet';
+import { ProfileAvatarMenu } from '@/components/profile-avatar-menu';
 import { getSyncUserId } from '@/lib/get-sync-user-id';
-import { getCloudSetupMessage, isSupabaseConfigured } from '@/lib/env';
+import { isSupabaseConfigured } from '@/lib/env';
 import type { SyncedUserData } from '@/types/synced-user-data';
 import { getSupabaseOrNull } from '@/lib/supabase';
 import { fetchClassEntries } from '@/services/class-log-api';
 import { fetchUserGoals } from '@/services/goals-api';
 import {
+  deleteAccountData,
   ensureUserProfile,
   fetchProfile,
   updateSignUpPromptShown,
@@ -16,9 +18,11 @@ import { checkSupabaseHealth, type SupabaseHealth } from '@/services/supabase-he
 import { syncAllUserData } from '@/services/sync-service';
 import { isSchemaMissingError } from '@/lib/supabase-errors';
 import { loadAuthSnapshot, persistAuthSnapshot } from '@/utils/auth-storage';
+import { resetAppToFreshExperience } from '@/utils/reset-app-state';
 import { withAvatarCacheBuster } from '@/utils/avatar-uri';
 import { loadPersistedAvatarUri, pickAndPersistAvatar } from '@/utils/profile-avatar';
 import { showProfileAvatarMenu } from '@/utils/show-profile-avatar-menu';
+import { useLocale } from '@/contexts/locale-context';
 import * as Haptics from 'expo-haptics';
 import {
   createContext,
@@ -30,6 +34,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Alert, Platform } from 'react-native';
 
 /** Delay after first log so the tab UI can update before the auth sheet appears. */
 const SIGN_UP_PROMPT_DELAY_MS = 3000;
@@ -61,20 +66,24 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function friendlyAuthError(message: string): string {
-  if (message.includes('Invalid login credentials')) {
-    return 'Email or password is incorrect.';
-  }
-  if (message.includes('User already registered')) {
-    return 'An account with this email already exists. Try signing in.';
-  }
-  if (message.includes('Email not confirmed')) {
-    return 'Email confirmation is still required for this project. In Supabase: Authentication → Providers → Email → turn off Confirm email.';
-  }
-  return message;
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { t, toggleLocale, otherLocaleLabel } = useLocale();
+
+  const friendlyAuthError = useCallback(
+    (message: string): string => {
+      if (message.includes('Invalid login credentials')) {
+        return t('auth.invalidCredentials');
+      }
+      if (message.includes('User already registered')) {
+        return t('auth.userExists');
+      }
+      if (message.includes('Email not confirmed')) {
+        return t('auth.emailNotConfirmed');
+      }
+      return message;
+    },
+    [t],
+  );
   const [loaded, setLoaded] = useState(false);
   const [hasAccount, setHasAccount] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
@@ -106,6 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetMode, setSheetMode] = useState<AuthSheetMode>('signUp');
   const [sheetVariant, setSheetVariant] = useState<AuthSheetVariant>('classes');
+  const [profileMenuVisible, setProfileMenuVisible] = useState(false);
+  const profileMenuVariantRef = useRef<AuthSheetVariant>('classes');
   const signUpPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -292,6 +303,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await persistAuthSnapshot({ isSignedIn: false });
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const uid = (await getSyncUserId()) ?? userId;
+    if (uid && cloudBackupEnabled) {
+      try {
+        await deleteAccountData(uid);
+      } catch (err) {
+        console.warn('[auth] account data delete failed', err);
+      }
+    }
+
+    await resetAppToFreshExperience();
+
+    setUserId(null);
+    setEmail(null);
+    setIsSignedIn(false);
+    setHasAccount(false);
+    setSyncedData(null);
+    setAvatarDisplay(null);
+  }, [cloudBackupEnabled, setAvatarDisplay, userId]);
+
   const refreshCloudData = useCallback(async () => {
     if (!userId || !cloudBackupEnabled) return;
     setIsRefreshing(true);
@@ -309,15 +341,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const requestPasswordReset = useCallback(async (nextEmail: string) => {
     const trimmed = nextEmail.trim();
     if (!trimmed) {
-      throw new Error('Enter your email address first.');
+      throw new Error(t('auth.emailRequired'));
     }
     const supabase = getSupabaseOrNull();
     if (!supabase) {
-      throw new Error('Password reset requires cloud sign-in. Add Supabase keys to .env.');
+      throw new Error(t('auth.resetRequiresCloud'));
     }
     const { error } = await supabase.auth.resetPasswordForEmail(trimmed);
     if (error) throw new Error(friendlyAuthError(error.message));
-  }, []);
+  }, [friendlyAuthError, t]);
 
   const pickAvatar = useCallback(async () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -340,22 +372,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const onAvatarPress = useCallback(
     (variant: AuthSheetVariant) => {
-      if (isSignedIn) {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        showProfileAvatarMenu({
-          onChangePhoto: () => void pickAvatar(),
-          onSignOut: () => void signOut(),
-        });
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      profileMenuVariantRef.current = variant;
+
+      if (Platform.OS === 'android') {
+        setProfileMenuVisible(true);
         return;
       }
-      if (hasAccount) {
-        openSignIn(variant);
-      } else {
-        openSignUp(variant);
-      }
+
+      showProfileAvatarMenu({
+        isSignedIn,
+        strings: {
+          title: t('profile.title'),
+          changePhoto: t('profile.changePhoto'),
+          signOut: t('profile.signOut'),
+          signIn: t('auth.signInConfirm'),
+          switchLanguage: otherLocaleLabel,
+          cancel: t('common.cancel'),
+          signOutTitle: t('profile.signOutTitle'),
+          signOutBody: t('profile.signOutBody'),
+          deleteAccount: t('profile.deleteAccount'),
+          deleteAccountTitle: t('profile.deleteAccountTitle'),
+          deleteAccountBody: t('profile.deleteAccountBody'),
+        },
+        onChangePhoto: () => void pickAvatar(),
+        onSignOut: () => void signOut(),
+        onSwitchLanguage: () => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          toggleLocale();
+        },
+        onSignIn: () => openSignIn(variant),
+        onDeleteAccount: () => void deleteAccount(),
+      });
     },
-    [hasAccount, isSignedIn, openSignIn, openSignUp, pickAvatar, signOut],
+    [deleteAccount, isSignedIn, openSignIn, otherLocaleLabel, pickAvatar, signOut, t, toggleLocale],
   );
+
+  const closeProfileMenu = useCallback(() => {
+    setProfileMenuVisible(false);
+  }, []);
+
+  const confirmSignOut = useCallback(() => {
+    Alert.alert(t('profile.signOutTitle'), t('profile.signOutBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('profile.signOut'), style: 'destructive', onPress: () => void signOut() },
+    ]);
+  }, [signOut, t]);
+
+  const confirmDeleteAccount = useCallback(() => {
+    Alert.alert(t('profile.deleteAccountTitle'), t('profile.deleteAccountBody'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('profile.deleteAccount'),
+        style: 'destructive',
+        onPress: () => void deleteAccount(),
+      },
+    ]);
+  }, [deleteAccount, t]);
 
   const notifyEntryCreated = useCallback(
     (variant: AuthSheetVariant, isCreate: boolean) => {
@@ -380,7 +453,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const supabase = getSupabaseOrNull();
 
       if (!supabase) {
-        throw new Error(getCloudSetupMessage());
+        throw new Error(t('cloudBackup.setupMessage'));
       }
 
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -390,14 +463,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw new Error(friendlyAuthError(error.message));
 
       const uid = data.user?.id;
-      if (!uid) throw new Error('Sign in failed. Please try again.');
+      if (!uid) throw new Error(t('auth.signInFailed'));
 
       const profile = await fetchProfile(uid).catch(() => null);
       await applySession(uid, trimmed, profile?.avatar_url ?? null);
       if (profile) setSignUpPromptShown(profile.sign_up_prompt_shown);
       closeSheet();
     },
-    [applySession, closeSheet],
+    [applySession, closeSheet, friendlyAuthError, t],
   );
 
   const signUp = useCallback(
@@ -406,7 +479,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const supabase = getSupabaseOrNull();
 
       if (!supabase) {
-        throw new Error(getCloudSetupMessage());
+        throw new Error(t('cloudBackup.setupMessage'));
       }
 
       const { data, error } = await supabase.auth.signUp({
@@ -431,14 +504,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const uid = user?.id;
-      if (!user || !uid) throw new Error('Sign up failed. Please try again.');
+      if (!user || !uid) throw new Error(t('auth.signUpFailed'));
 
       const profileEmail = user.email ?? trimmed;
       console.log('[auth] signUp session ready', { userId: uid, email: profileEmail });
       await applySession(uid, profileEmail, null);
       closeSheet();
     },
-    [applySession, closeSheet],
+    [applySession, closeSheet, friendlyAuthError, t],
   );
 
   const value = useMemo(
@@ -508,6 +581,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         onSignUp={signUp}
         onRequestPasswordReset={requestPasswordReset}
       />
+      {Platform.OS === 'android' ? (
+        <ProfileAvatarMenu
+          visible={profileMenuVisible}
+          isSignedIn={isSignedIn}
+          strings={{
+            changePhoto: t('profile.changePhoto'),
+            signOut: t('profile.signOut'),
+            signIn: t('auth.signInConfirm'),
+            switchLanguage: otherLocaleLabel,
+            deleteAccount: t('profile.deleteAccount'),
+          }}
+          onClose={closeProfileMenu}
+          onChangePhoto={() => void pickAvatar()}
+          onSignOut={confirmSignOut}
+          onSwitchLanguage={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            toggleLocale();
+          }}
+          onSignIn={() => openSignIn(profileMenuVariantRef.current)}
+          onDeleteAccount={confirmDeleteAccount}
+        />
+      ) : null}
     </AuthContext.Provider>
   );
 }

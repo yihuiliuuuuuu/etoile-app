@@ -1,22 +1,16 @@
+import { SwipeableLogRow } from '@/components/swipeable-log-row';
+import type { AppColorsPalette } from '@/constants/app-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import type { PracticeLogEntry } from '@/contexts/practice-log-context';
 import { usePracticeLog } from '@/contexts/practice-log-context';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
+import type { Locale } from '@/lib/i18n';
+import type { TranslationParams } from '@/lib/i18n';
+import { formatMonthWeekLabel, formatShortDate } from '@/utils/locale-format';
 import { Image } from 'expo-image';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Dimensions,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type View as RNView,
-} from 'react-native';
-
-const MENU_WIDTH = 148;
-const { width: SCREEN_W } = Dimensions.get('window');
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 function weekGroupKey(d: Date) {
   const day = d.getDate();
@@ -24,16 +18,13 @@ function weekGroupKey(d: Date) {
   return `${d.getFullYear()}-${d.getMonth()}-${week}`;
 }
 
-function weekGroupLabel(d: Date) {
-  const month = d.toLocaleDateString('en-US', { month: 'long' });
-  const day = d.getDate();
-  const week = Math.ceil(day / 7);
-  return `${month} week ${week}`;
-}
-
-function formatEntryDayLabel(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+function weekGroupLabel(
+  d: Date,
+  locale: Locale,
+  t: (key: string, params?: TranslationParams) => string,
+) {
+  const { month, week } = formatMonthWeekLabel(d, locale);
+  return t('practiceTab.weekLabel', { month, week });
 }
 
 function formatDuration(mins: number) {
@@ -51,12 +42,16 @@ type WeekGroup = {
   order: number;
 };
 
-function buildWeekGroups(entries: PracticeLogEntry[]): WeekGroup[] {
+function buildWeekGroups(
+  entries: PracticeLogEntry[],
+  locale: Locale,
+  t: (key: string, params?: TranslationParams) => string,
+): WeekGroup[] {
   const map = new Map<string, { label: string; entries: PracticeLogEntry[] }>();
   for (const e of entries) {
     const d = new Date(e.dateISO);
     const key = weekGroupKey(d);
-    const label = weekGroupLabel(d);
+    const label = weekGroupLabel(d, locale, t);
     if (!map.has(key)) {
       map.set(key, { label, entries: [] });
     }
@@ -80,107 +75,70 @@ function buildWeekGroups(entries: PracticeLogEntry[]): WeekGroup[] {
   return groups;
 }
 
-type MenuAnchor = { top: number; left: number };
-
 function LogCard({
   entry,
+  styles,
+  locale,
   onEdit,
   onDelete,
+  editLabel,
+  practiceLabel,
+  fromClassLabel,
 }: {
   entry: PracticeLogEntry;
+  styles: ReturnType<typeof createStyles>;
+  locale: Locale;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
+  editLabel: string;
+  practiceLabel: string;
+  fromClassLabel: string;
 }) {
-  const menuBtnRef = useRef<RNView>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuAnchor, setMenuAnchor] = useState<MenuAnchor>({ top: 0, left: 0 });
-
-  const closeMenu = useCallback(() => setMenuOpen(false), []);
-
-  const openMenu = useCallback(() => {
-    menuBtnRef.current?.measureInWindow((x, y, width, height) => {
-      const left = Math.min(Math.max(8, x + width - MENU_WIDTH), SCREEN_W - MENU_WIDTH - 8);
-      setMenuAnchor({ top: y + height + 6, left });
-      setMenuOpen(true);
-    });
-  }, []);
-
-  const handleEdit = useCallback(() => {
-    closeMenu();
-    onEdit(entry.id);
-  }, [closeMenu, entry.id, onEdit]);
-
-  const handleDelete = useCallback(() => {
-    closeMenu();
-    Alert.alert('Remove this entry?', undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void onDelete(entry.id) },
-    ]);
-  }, [closeMenu, entry.id, onDelete]);
-
   return (
-    <>
+    <SwipeableLogRow
+      editLabel={editLabel}
+      onEdit={() => onEdit(entry.id)}
+      onDelete={() => onDelete(entry.id)}
+    >
       <View style={styles.logCard}>
         <Image
-          source={require('@/assets/goals-hero.png')}
+          source={require('@/assets/practice-hero-icon.png')}
           style={styles.logAvatar}
           contentFit="cover"
-          accessibilityLabel="Practice"
+          accessibilityLabel={practiceLabel}
         />
         <View style={styles.logBody}>
-          <Text style={styles.logDate}>{formatEntryDayLabel(entry.dateISO)}</Text>
+          <View style={styles.logDateRow}>
+            <Text style={styles.logDate}>{formatShortDate(new Date(entry.dateISO), locale)}</Text>
+            {entry.fromClass ? (
+              <View style={styles.classTag}>
+                <Text style={styles.classTagText}>{fromClassLabel}</Text>
+              </View>
+            ) : null}
+          </View>
           <Text style={styles.logDuration}>{formatDuration(entry.durationMinutes)}</Text>
           {entry.techniques.length > 0 ? (
             <View style={styles.chipRow}>
-              {entry.techniques.map((t) => (
-                <View key={t} style={styles.logChip}>
-                  <Text style={styles.logChipText}>{t}</Text>
+              {entry.techniques.map((tech) => (
+                <View key={tech} style={styles.logChip}>
+                  <Text style={styles.logChipText}>{tech}</Text>
                 </View>
               ))}
             </View>
           ) : null}
         </View>
-        <View ref={menuBtnRef} collapsable={false}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Practice options"
-            accessibilityState={{ expanded: menuOpen }}
-            onPress={openMenu}
-            style={({ pressed }) => [styles.menuBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="ellipsis-vertical" size={20} color="#888" />
-          </Pressable>
-        </View>
       </View>
-
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={closeMenu}>
-        <Pressable style={styles.menuBackdrop} onPress={closeMenu} accessibilityLabel="Dismiss menu" />
-        <View style={[styles.contextMenu, { top: menuAnchor.top, left: menuAnchor.left }]}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleEdit}
-            style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
-          >
-            <Text style={styles.menuItemText}>Edit</Text>
-          </Pressable>
-          <View style={styles.menuDivider} />
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleDelete}
-            style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}
-          >
-            <Text style={styles.menuItemTextDestructive}>Delete</Text>
-          </Pressable>
-        </View>
-      </Modal>
-    </>
+    </SwipeableLogRow>
   );
 }
 
 export function PracticeLogSection() {
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t, locale } = useTranslation();
   const { entries, loaded, openEdit, deleteEntry } = usePracticeLog();
 
-  const groups = useMemo(() => buildWeekGroups(entries), [entries]);
+  const groups = useMemo(() => buildWeekGroups(entries, locale, t), [entries, locale, t]);
 
   if (!loaded || entries.length === 0) {
     return null;
@@ -195,8 +153,13 @@ export function PracticeLogSection() {
             <LogCard
               key={entry.id}
               entry={entry}
+              styles={styles}
+              locale={locale}
               onEdit={openEdit}
               onDelete={(id) => void deleteEntry(id)}
+              editLabel={t('practiceLog.edit')}
+              practiceLabel={t('common.practice')}
+              fromClassLabel={t('common.fromClass')}
             />
           ))}
         </View>
@@ -205,7 +168,8 @@ export function PracticeLogSection() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   section: {
     marginHorizontal: 16,
     marginTop: 36,
@@ -218,20 +182,19 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.sectionHeader,
     letterSpacing: letterTight,
     marginBottom: 10,
   },
   logCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#fff',
+    backgroundColor: c.logCardBackground,
     borderRadius: 22,
     paddingVertical: 14,
     paddingHorizontal: 14,
-    marginBottom: 10,
     gap: 12,
-    shadowColor: '#000',
+    shadowColor: c.shadowColor,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
@@ -241,25 +204,43 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#e8e6ed',
+    backgroundColor: c.avatarPlaceholder,
   },
   logBody: {
     flex: 1,
     minWidth: 0,
   },
+  logDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
   logDate: {
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
-    marginBottom: 4,
+  },
+  classTag: {
+    backgroundColor: '#ffd9d4',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  classTagText: {
+    fontFamily: sfPro,
+    fontSize: 13,
+    fontWeight: weightSemibold,
+    color: '#e8503a',
+    letterSpacing: letterTight,
   },
   logDuration: {
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
     marginBottom: 8,
   },
@@ -269,7 +250,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   logChip: {
-    backgroundColor: '#111',
+    backgroundColor: c.chipBackground,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
@@ -278,56 +259,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 12,
     fontWeight: weightSemibold,
-    color: '#fff',
+    color: c.chipText,
     letterSpacing: letterTight,
-  },
-  menuBtn: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    marginTop: -2,
-  },
-  menuBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'transparent',
-  },
-  contextMenu: {
-    position: 'absolute',
-    width: MENU_WIDTH,
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    paddingVertical: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.14,
-    shadowRadius: 20,
-    elevation: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0,0,0,0.08)',
-  },
-  menuItem: {
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#ebebeb',
-    marginHorizontal: 12,
-  },
-  menuItemText: {
-    fontFamily: sfPro,
-    fontSize: 16,
-    fontWeight: weightSemibold,
-    color: '#111',
-    letterSpacing: letterTight,
-  },
-  menuItemTextDestructive: {
-    fontFamily: sfPro,
-    fontSize: 16,
-    fontWeight: weightSemibold,
-    color: '#e53935',
-    letterSpacing: letterTight,
-  },
-  pressed: {
-    opacity: 0.7,
   },
 });

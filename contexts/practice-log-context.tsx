@@ -30,6 +30,8 @@ export type PracticeLogEntry = {
   techniques: string[];
   notes: string;
   createdAtISO: string;
+  // True when this practice entry was mirrored from a logged class (local-only).
+  fromClass?: boolean;
 };
 
 type PracticeLogContextValue = {
@@ -40,7 +42,7 @@ type PracticeLogContextValue = {
   openCreate: () => void;
   openEdit: (id: string) => void;
   closeEditor: () => void;
-  addEntry: (entry: Omit<PracticeLogEntry, 'id' | 'createdAtISO'>) => Promise<void>;
+  addEntry: (entry: Omit<PracticeLogEntry, 'id' | 'createdAtISO'>) => Promise<string>;
   updateEntry: (
     id: string,
     patch: Omit<PracticeLogEntry, 'id' | 'createdAtISO'>,
@@ -157,6 +159,8 @@ export function PracticeLogProvider({ children }: { children: ReactNode }) {
           await enqueuePracticeUpsert(uid, item).catch(() => {});
         }
       }
+
+      return item.id;
     },
     [],
   );

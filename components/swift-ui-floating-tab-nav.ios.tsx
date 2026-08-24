@@ -4,6 +4,8 @@ import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { FloatingTabId } from '@/components/tab-nav-types';
+import { FLOATING_CHROME_BASE_BOTTOM } from '@/constants/floating-chrome-inset';
+import { useTranslation } from '@/contexts/locale-context';
 import { Host, Picker, Text } from '@expo/ui/swift-ui';
 import { glassEffect, padding, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 
@@ -13,6 +15,7 @@ type Props = {
 
 export function SwiftUIFloatingTabNav({ active }: Props) {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const onSelectionChange = useCallback(
     (selection: string | number | null) => {
@@ -47,8 +50,8 @@ export function SwiftUIFloatingTabNav({ active }: Props) {
           onSelectionChange={onSelectionChange}
           modifiers={[pickerStyle('segmented')]}
         >
-          <Text modifiers={[tag('classes')]}>Classes</Text>
-          <Text modifiers={[tag('practice')]}>Practice</Text>
+          <Text modifiers={[tag('classes')]}>{t('tabs.classes')}</Text>
+          <Text modifiers={[tag('practice')]}>{t('tabs.practice')}</Text>
         </Picker>
       </Host>
     </View>
@@ -59,7 +62,7 @@ const styles = StyleSheet.create({
   anchor: {
     position: 'absolute',
     left: 16,
-    bottom: 28,
+    bottom: FLOATING_CHROME_BASE_BOTTOM,
     alignSelf: 'flex-start',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 12 },

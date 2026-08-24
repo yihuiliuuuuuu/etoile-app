@@ -1,20 +1,22 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
+import type { AppColorsPalette } from '@/constants/app-colors';
 import { CLASSES_ACCENT, CLASSES_ACCENT_SOFT, PRACTICE_ACCENT, PRACTICE_ACCENT_SOFT } from '@/constants/tab-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
+import { useAppColors } from '@/hooks/use-app-colors';
 import {
   GOAL_CYCLES,
-  cycleLabel,
   useGoals,
   type ClassGoals,
   type GoalCycle,
   type PracticeGoals,
 } from '@/contexts/goals-context';
+import { cycleLabelFromLocale, useTranslation } from '@/contexts/locale-context';
 
 const CLASS_TARGET_PRESETS = [30, 40, 80, 100] as const;
 const PRACTICE_TARGET_PRESETS = [100, 200, 300, 400] as const;
@@ -34,13 +36,17 @@ type Props = {
 };
 
 export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { translateY, closeAnimated, openAnimated, resetInstant, backdropAnimStyle, screenHeight } =
     useBottomSheetAnimation(onClose);
   const { practiceGoals, classGoals, setPracticeGoals, setClassGoals } = useGoals();
+  const { t, locale } = useTranslation();
 
   const accent = variant === 'practice' ? PRACTICE_ACCENT : CLASSES_ACCENT;
   const accentSoft = variant === 'practice' ? PRACTICE_ACCENT_SOFT : CLASSES_ACCENT_SOFT;
-  const targetLabel = variant === 'practice' ? 'Practice Target (hour)' : 'Class Target';
+  const targetLabel =
+    variant === 'practice' ? t('goals.practiceTarget') : t('goals.classTarget');
   const presets =
     variant === 'practice' ? PRACTICE_TARGET_PRESETS : CLASS_TARGET_PRESETS;
 
@@ -167,7 +173,7 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
       onClose={dismiss}
       onConfirm={onConfirm}
       confirmAccent={accent}
-      confirmLabel="Save goals"
+      confirmLabel={t('goals.save')}
       onBackdropPress={onBackdropPress}
       onHardwareBack={onHardwareBack}
       onScrollBeginDrag={dismissCycleMenu}
@@ -177,23 +183,25 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
               source={require('@/assets/goals-hero.png')}
               style={styles.heroAvatar}
               contentFit="cover"
-              accessibilityLabel="Goals"
+              accessibilityLabel={t('goals.title')}
             />
-            <Text style={styles.heroTitle}>Goals</Text>
+            <Text style={styles.heroTitle}>{t('goals.title')}</Text>
           </View>
 
             <View style={styles.fieldCard}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Goal cycle"
+                accessibilityLabel={t('goals.cycleA11y')}
                 accessibilityState={{ expanded: cycleMenuOpen }}
                 onPress={toggleCycleMenu}
                 style={({ pressed }) => [styles.fieldRowPressable, pressed && styles.pressed]}
               >
                 <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Goal Cycle</Text>
+                  <Text style={styles.fieldLabel}>{t('goals.cycle')}</Text>
                   <View style={[styles.valuePill, { backgroundColor: accentSoft }]}>
-                    <Text style={[styles.valuePillText, { color: accent }]}>{cycleLabel(goalCycle)}</Text>
+                    <Text style={[styles.valuePillText, { color: accent }]}>
+                      {cycleLabelFromLocale(locale, goalCycle)}
+                    </Text>
                   </View>
                 </View>
               </Pressable>
@@ -220,7 +228,7 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
                             selected && { color: accent },
                           ]}
                         >
-                          {cycleLabel(c)}
+                          {cycleLabelFromLocale(locale, c)}
                         </Text>
                         {selected ? (
                           <Text style={[styles.cycleCheck, { color: accent }]}>✓</Text>
@@ -238,8 +246,8 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
               <Text style={styles.targetCardLabel}>{targetLabel}</Text>
               <TextInput
                 style={styles.targetInput}
-                placeholder={variant === 'practice' ? 'Hours' : 'Classes'}
-                placeholderTextColor="#b7b7b7"
+                placeholder={variant === 'practice' ? t('goals.hoursPlaceholder') : t('goals.classesPlaceholder')}
+                placeholderTextColor={colors.placeholder}
                 value={targetText}
                 onChangeText={onTargetTextChange}
                 onFocus={dismissCycleMenu}
@@ -275,7 +283,8 @@ export function GoalsBottomSheet({ visible, variant, onClose }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   heroBlock: {
     alignItems: 'center',
     marginBottom: 22,
@@ -284,24 +293,24 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: '#e8e6ed',
+    backgroundColor: c.avatarPlaceholder,
     marginBottom: 12,
   },
   heroTitle: {
     fontFamily: sfPro,
     fontSize: 22,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   fieldCard: {
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     borderRadius: 24,
     paddingHorizontal: 18,
     paddingVertical: 4,
     marginBottom: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#ebebeb',
+    borderColor: c.border,
   },
   fieldRow: {
     flexDirection: 'row',
@@ -316,7 +325,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   valuePill: {
@@ -335,11 +344,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 10,
     borderRadius: 16,
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#ebebeb',
+    borderColor: c.border,
     overflow: 'hidden',
-    shadowColor: '#000',
+    shadowColor: c.shadowColor,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 12,
@@ -352,7 +361,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: c.borderSubtle,
   },
   cycleOptionLast: {
     borderBottomWidth: 0,
@@ -361,7 +370,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   cycleCheck: {
@@ -374,20 +383,20 @@ const styles = StyleSheet.create({
     width: 18,
   },
   targetCard: {
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     borderRadius: 24,
     paddingHorizontal: 18,
     paddingTop: 14,
     paddingBottom: 16,
     marginBottom: 22,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#ebebeb',
+    borderColor: c.border,
   },
   targetCardLabel: {
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     marginBottom: 4,
   },
@@ -395,7 +404,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 28,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     paddingVertical: 8,
     marginBottom: 14,
@@ -415,13 +424,13 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   targetQuickOff: {
-    backgroundColor: '#f0f0f0',
+    backgroundColor: c.progressTrack,
   },
   targetQuickLabel: {
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   targetQuickLabelOn: {

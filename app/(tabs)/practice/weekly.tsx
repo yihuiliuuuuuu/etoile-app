@@ -12,15 +12,18 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PRACTICE_ACCENT } from '@/constants/tab-colors';
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
+import type { AppColorsPalette } from '@/constants/app-colors';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import { usePracticeLog } from '@/contexts/practice-log-context';
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
 import {
   buildYearWeeklyChart,
   chartMaxForHours,
   formatHoursLabel,
-  practicePeriodInsightMessage,
   yTicksForMax,
 } from '@/utils/practice-activity';
+import { formatWeekRange } from '@/utils/locale-format';
 
 const ACCENT = PRACTICE_ACCENT;
 const CHART_INNER_HEIGHT = 180;
@@ -36,12 +39,21 @@ const CHART_H_SCROLL_VIEWPORT_W = SCREEN_W - 40 - 28;
 export default function WeeklyPracticeDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t, locale } = useTranslation();
   const { entries } = usePracticeLog();
   const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
   const chartHScrollRef = useRef<ScrollView>(null);
   const didInitialChartScroll = useRef(false);
 
-  const weeklyChart = useMemo(() => buildYearWeeklyChart(entries), [entries]);
+  const weeklyChart = useMemo(() => {
+    const raw = buildYearWeeklyChart(entries);
+    return raw.map((w) => ({
+      ...w,
+      rangeStr: formatWeekRange(w.weekStart, locale),
+    }));
+  }, [entries, locale]);
   const currentWeekIndex = Math.max(0, weeklyChart.length - 1);
 
   const activeIndex = selectedBarIndex ?? currentWeekIndex;
@@ -55,8 +67,11 @@ export default function WeeklyPracticeDetailScreen() {
   const insightSubtitle = useMemo(() => {
     const current = weeklyChart[activeIndex]?.hours ?? 0;
     const prev = activeIndex > 0 ? weeklyChart[activeIndex - 1]!.hours : null;
-    return practicePeriodInsightMessage(current, prev, 'week');
-  }, [activeIndex, weeklyChart]);
+    if (prev === null) return t('weeklyPractice.insightStart');
+    if (current > prev) return t('weeklyPractice.insightUp');
+    if (current < prev) return t('weeklyPractice.insightDown');
+    return t('weeklyPractice.insightSteady');
+  }, [activeIndex, weeklyChart, t]);
 
   const insightBars = useMemo(() => {
     const thisWeek = weeklyChart[activeIndex];
@@ -68,12 +83,12 @@ export default function WeeklyPracticeDetailScreen() {
     return {
       thisHours: thisH,
       lastHours: lastH,
-      thisLabel: isCurrentWeek ? 'This week' : (thisWeek?.rangeStr ?? '—'),
-      lastLabel: lastWeek ? (isCurrentWeek ? 'Last week' : lastWeek.rangeStr) : '—',
+      thisLabel: isCurrentWeek ? t('common.thisWeek') : (thisWeek?.rangeStr ?? t('common.dash')),
+      lastLabel: lastWeek ? (isCurrentWeek ? t('common.lastWeek') : lastWeek.rangeStr) : t('common.dash'),
       thisWidthPct: (thisH / denom) * 100,
       lastWidthPct: (lastH / denom) * 100,
     };
-  }, [activeIndex, weeklyChart, currentWeekIndex]);
+  }, [activeIndex, weeklyChart, currentWeekIndex, t]);
 
   const clearSelection = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -116,20 +131,20 @@ export default function WeeklyPracticeDetailScreen() {
   }, [chartScrollWidth, currentWeekIndex, weeklyChart.length]);
 
   const periodSubtitle =
-    activeIndex === currentWeekIndex ? 'This week' : activeWeek.rangeStr;
+    activeIndex === currentWeekIndex ? t('common.thisWeek') : activeWeek.rangeStr;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => router.back()}
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
         >
           <Text style={styles.backGlyph}>‹</Text>
         </Pressable>
-        <Text style={styles.screenTitle}>Weekly</Text>
+        <Text style={styles.screenTitle}>{t('weeklyPractice.title')}</Text>
         <View style={styles.topBarSpacer} />
       </View>
 
@@ -141,14 +156,14 @@ export default function WeeklyPracticeDetailScreen() {
         <View style={styles.currentBlock}>
           <View style={styles.hoursRow}>
             <Text style={styles.hoursBig}>{formatHoursLabel(activeWeek.hours)}</Text>
-            <Text style={styles.hoursUnit}>Hours</Text>
+            <Text style={styles.hoursUnit}>{t('common.hours')}</Text>
           </View>
           <Text style={styles.rangeMuted}>{periodSubtitle}</Text>
         </View>
 
         <View style={styles.chartSection}>
           {weeklyChart.length === 0 ? (
-            <Text style={styles.emptyChart}>No practice logged this year yet.</Text>
+            <Text style={styles.emptyChart}>{t('weeklyPractice.empty')}</Text>
           ) : (
             <View style={styles.chartRow}>
               <ScrollView
@@ -164,7 +179,7 @@ export default function WeeklyPracticeDetailScreen() {
                   <Pressable
                     style={styles.edgeTap}
                     onPress={clearSelection}
-                    accessibilityLabel="Clear bar selection"
+                    accessibilityLabel={t('common.clearBarSelection')}
                   />
                   <View style={[styles.chartPlot, { width: chartPlotInnerWidth }]}>
                     <View style={[styles.gridOverlay, { height: CHART_INNER_HEIGHT }]} pointerEvents="none">
@@ -185,11 +200,14 @@ export default function WeeklyPracticeDetailScreen() {
                             <Pressable
                               style={styles.barTapClear}
                               onPress={clearSelection}
-                              accessibilityLabel="Clear selection"
+                              accessibilityLabel={t('common.clearSelection')}
                             />
                             <Pressable
                               accessibilityRole="button"
-                              accessibilityLabel={`${week.rangeStr}, ${formatHoursLabel(week.hours)} hours`}
+                              accessibilityLabel={t('weeklyPractice.hoursA11y', {
+                                range: week.rangeStr,
+                                hours: formatHoursLabel(week.hours),
+                              })}
                               accessibilityState={{ selected: selectedBarIndex === i }}
                               onPress={() => selectBar(i)}
                               style={styles.barPress}
@@ -204,15 +222,15 @@ export default function WeeklyPracticeDetailScreen() {
                   <Pressable
                     style={styles.edgeTap}
                     onPress={clearSelection}
-                    accessibilityLabel="Clear bar selection"
+                    accessibilityLabel={t('common.clearBarSelection')}
                   />
                 </View>
               </ScrollView>
 
               <View style={styles.yAxis}>
-                {yTicks.map((t) => (
-                  <Text key={t} style={styles.yTick}>
-                    {formatHoursLabel(t)}
+                {yTicks.map((tick) => (
+                  <Text key={tick} style={styles.yTick}>
+                    {formatHoursLabel(tick)}
                   </Text>
                 ))}
               </View>
@@ -221,12 +239,14 @@ export default function WeeklyPracticeDetailScreen() {
         </View>
 
         <View style={styles.highlightCard}>
-          <Text style={styles.highlightTitle}>Weekly Insight</Text>
+          <Text style={styles.highlightTitle}>{t('weeklyPractice.insightTitle')}</Text>
           <Text style={styles.highlightBody}>{insightSubtitle}</Text>
 
           <View style={styles.highlightRows}>
             <View style={styles.hlRow}>
-              <Text style={styles.hlHours}>{formatHoursLabel(insightBars.thisHours)} h</Text>
+              <Text style={styles.hlHours}>
+                {formatHoursLabel(insightBars.thisHours)}{t('weeklyPractice.hoursSuffix')}
+              </Text>
               <View style={[styles.hlTrack, styles.hlTrackThisWeek]}>
                 <View style={[styles.hlFillThisWeek, { width: `${insightBars.thisWidthPct}%` }]}>
                   <Text style={styles.hlBarLabelOnAccent} numberOfLines={1}>
@@ -236,7 +256,9 @@ export default function WeeklyPracticeDetailScreen() {
               </View>
             </View>
             <View style={styles.hlRow}>
-              <Text style={styles.hlHours}>{formatHoursLabel(insightBars.lastHours)} h</Text>
+              <Text style={styles.hlHours}>
+                {formatHoursLabel(insightBars.lastHours)}{t('weeklyPractice.hoursSuffix')}
+              </Text>
               <View style={[styles.hlTrack, styles.hlTrackThisWeek]}>
                 <View style={[styles.hlFillLastWeek, { width: `${insightBars.lastWidthPct}%` }]}>
                   <Text style={styles.hlBarLabelOnMuted} numberOfLines={1}>
@@ -252,10 +274,11 @@ export default function WeeklyPracticeDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: screenBackground,
+    backgroundColor: c.screenBackground,
   },
   scroll: {
     flex: 1,
@@ -271,14 +294,14 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#e8e8ec',
+    backgroundColor: c.headerCircle,
     alignItems: 'center',
     justifyContent: 'center',
   },
   backGlyph: {
     fontFamily: sfPro,
     fontSize: 28,
-    color: '#333',
+    color: c.headerButtonText,
     fontWeight: weightSemibold,
     marginTop: -2,
     includeFontPadding: false,
@@ -290,7 +313,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 18,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   scrollContent: {
@@ -309,21 +332,21 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 44,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     letterSpacing: letterTight,
   },
   hoursUnit: {
     fontFamily: sfPro,
     fontSize: 18,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     letterSpacing: letterTight,
   },
   rangeMuted: {
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     letterSpacing: letterTight,
     marginTop: 3,
   },
@@ -334,7 +357,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
   },
   chartRow: {
@@ -366,7 +389,7 @@ const styles = StyleSheet.create({
     right: 0,
     height: 1,
     borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
+    borderTopColor: c.border,
     borderStyle: 'dotted',
     opacity: 0.85,
   },
@@ -406,15 +429,15 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 11,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     textAlign: 'right',
     letterSpacing: letterTight,
   },
   highlightCard: {
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     borderRadius: 28,
     padding: 22,
-    shadowColor: '#000',
+    shadowColor: c.shadowColor,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
     shadowRadius: 12,
@@ -424,7 +447,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 17,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     marginBottom: 10,
   },
@@ -432,7 +455,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
     lineHeight: 20,
     marginBottom: 22,
@@ -447,14 +470,14 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 22,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   hlTrack: {
     width: '100%',
     height: INSIGHT_BAR_HEIGHT,
     borderRadius: 12,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: c.progressTrack,
     overflow: 'hidden',
   },
   hlTrackThisWeek: {
@@ -472,7 +495,7 @@ const styles = StyleSheet.create({
   hlFillLastWeek: {
     height: '100%',
     borderRadius: 12,
-    backgroundColor: '#e0e0e0',
+    backgroundColor: c.barPast,
     justifyContent: 'center',
     paddingLeft: 10,
     paddingRight: 8,
@@ -489,7 +512,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 12,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   pressed: {

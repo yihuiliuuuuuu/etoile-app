@@ -1,34 +1,47 @@
-import { ClassLogSection } from '@/components/class-log-section';
+import { ClassLogSection, isClassUpcoming } from '@/components/class-log-section';
 import { CloudBackupBanner } from '@/components/cloud-backup-banner';
+import { GoalProgressCard } from '@/components/goal-progress-card';
+import { NextClassActionsSheet } from '@/components/next-class-actions-sheet';
 import { ProfileAvatar, profileAvatarBaseStyle } from '@/components/profile-avatar';
 import { GoalsBottomSheet } from '@/components/goals-bottom-sheet';
 import { TabEmptyState } from '@/components/tab-empty-state';
 import { SwipeBetweenTabShell } from '@/components/swipe-between-tab-shell';
 import { CLASSES_ACCENT } from '@/constants/tab-colors';
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
-import { cycleLabel, useGoals } from '@/contexts/goals-context';
+import type { AppColorsPalette } from '@/constants/app-colors';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
+import { useAppColors } from '@/hooks/use-app-colors';
+import { cycleLabelFromLocale, useTranslation } from '@/contexts/locale-context';
+import { useGoals } from '@/contexts/goals-context';
 import { useAuth } from '@/contexts/auth-context';
 import { useClassLog } from '@/contexts/class-log-context';
 import { buildLastFourMonthBars } from '@/utils/class-month-activity';
 import { getClassGoalCardStats } from '@/utils/goal-progress';
 import { buildStudioAttendance } from '@/utils/studio-attendance';
+import { formatShortDate, formatTime24 } from '@/utils/locale-format';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useDevReset } from '@/hooks/use-dev-reset';
+import * as Haptics from 'expo-haptics';
+import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useTabCloudRefresh } from '@/hooks/use-tab-cloud-refresh';
-import { Fragment, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export default function ClassesScreen() {
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t, locale } = useTranslation();
   const router = useRouter();
   const [goalsOpen, setGoalsOpen] = useState(false);
+  const [nextClassActionsOpen, setNextClassActionsOpen] = useState(false);
   const { classGoals } = useGoals();
-  const { onAvatarPress, avatarUri, avatarRevision, isSignedIn } = useAuth();
+  const { onAvatarPress, avatarUri, avatarRevision } = useAuth();
   const { onLongPressTitle } = useDevReset();
   const cloudRefresh = useTabCloudRefresh();
-  const { entries: classEntries, loaded, openCreate } = useClassLog();
+  const { entries: classEntries, loaded } = useClassLog();
   const isEmpty = loaded && classEntries.length === 0;
+  const startDance = () => router.push({ pathname: '/dance', params: { variant: 'classes' } });
   const classGoalStats = useMemo(
     () =>
       getClassGoalCardStats(
@@ -39,13 +52,54 @@ export default function ClassesScreen() {
     [classEntries, classGoals.cycle, classGoals.targetClasses],
   );
 
+  const nextClass = useMemo(() => {
+    const upcoming = classEntries
+      .filter((e) => isClassUpcoming(e.dateTimeISO))
+      .sort((a, b) => new Date(a.dateTimeISO).getTime() - new Date(b.dateTimeISO).getTime());
+    return upcoming[0] ?? null;
+  }, [classEntries]);
+
   const monthlyBars = useMemo(() => buildLastFourMonthBars(classEntries), [classEntries]);
   const currentMonthClassCount = monthlyBars[monthlyBars.length - 1]?.count ?? 0;
   const studioYear = new Date().getFullYear();
   const studioSegments = useMemo(
-    () => buildStudioAttendance(classEntries, studioYear),
-    [classEntries, studioYear],
+    () =>
+      buildStudioAttendance(classEntries, studioYear, {
+        unknown: t('common.unknown'),
+        most: t('common.most'),
+      }),
+    [classEntries, studioYear, t],
   );
+
+  const openNextClassActions = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setNextClassActionsOpen(true);
+  }, []);
+
+  const addNextClassToCalendar = useCallback(() => {
+    setNextClassActionsOpen(false);
+    if (!nextClass) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const start = new Date(nextClass.dateTimeISO);
+    const end = new Date(start.getTime() + 90 * 60 * 1000);
+    const toGCal = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const params = [
+      'action=TEMPLATE',
+      `text=${encodeURIComponent(t('classesTab.calendarTitle', { school: nextClass.school }))}`,
+      `dates=${toGCal(start)}/${toGCal(end)}`,
+      `location=${encodeURIComponent(nextClass.school)}`,
+      `details=${encodeURIComponent(nextClass.techniques.join(', '))}`,
+    ].join('&');
+    void Linking.openURL(`https://calendar.google.com/calendar/render?${params}`);
+  }, [nextClass, t]);
+
+  const openNextClassMap = useCallback(() => {
+    setNextClassActionsOpen(false);
+    if (!nextClass) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const query = encodeURIComponent(nextClass.school);
+    void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
+  }, [nextClass]);
 
   return (
     <SwipeBetweenTabShell active="classes">
@@ -74,18 +128,18 @@ export default function ClassesScreen() {
           <LinearGradient
             pointerEvents="none"
             style={styles.heroGradient}
-            colors={['rgba(0, 0, 0, 0)', 'rgba(241, 242, 245, 0.5)', screenBackground]}
+            colors={['rgba(0, 0, 0, 0)', colors.heroGradientMid, colors.screenBackground]}
             locations={[0, 0.48, 1]}
             start={{ x: 0.5, y: 0 }}
             end={{ x: 0.5, y: 1 }}
           />
           <View style={styles.heroHeader}>
             <Pressable onLongPress={onLongPressTitle} delayLongPress={800}>
-              <Text style={styles.title}>Classes</Text>
+              <Text style={styles.title}>{t('tabs.classes')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={isSignedIn ? 'Profile' : 'Profile, sign in'}
+              accessibilityLabel={t('common.profile')}
               onPress={() => onAvatarPress('classes')}
               style={({ pressed }) => [pressed && styles.avatarPressed]}
             >
@@ -102,49 +156,31 @@ export default function ClassesScreen() {
         <CloudBackupBanner />
 
         {isEmpty ? (
-          <TabEmptyState variant="classes" onAdd={openCreate} style={styles.cardFirst} />
+          <TabEmptyState variant="classes" onStartDance={startDance} style={styles.cardFirst} />
         ) : (
           <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Goal, open goals editor"
-              onPress={() => setGoalsOpen(true)}
-              style={({ pressed }) => [styles.card, styles.cardFirst, pressed && styles.cardPressed]}
-            >
-              <View style={styles.row}>
-                <Text style={styles.cardTitle}>☝🏽 {cycleLabel(classGoals.cycle)} Goal</Text>
-                <Text style={styles.link}>Edit</Text>
-              </View>
-              <View style={styles.stats}>
-                <View style={styles.statColumn}>
-                  <Text style={[styles.big, styles.statBig]}>{classGoalStats.yearDisplay}</Text>
-                  <Text style={styles.muted}>This year</Text>
-                </View>
-                <View style={styles.statColumn}>
-                  <Text style={[styles.big, styles.statBig]}>{classGoalStats.progressTarget}</Text>
-                  <Text style={styles.muted}>Goal</Text>
-                </View>
-              </View>
-              <View style={styles.progressBg}>
-                <View style={[styles.progressFill, { width: `${classGoalStats.progressPct}%` }]} />
-              </View>
-              <Text style={styles.rightMuted}>{classGoalStats.progressPct}%</Text>
-            </Pressable>
+            <GoalProgressCard
+              variant="classes"
+              stats={classGoalStats}
+              cycleLabel={cycleLabelFromLocale(locale, classGoals.cycle)}
+              onOpenGoals={() => setGoalsOpen(true)}
+              style={styles.cardFirst}
+            />
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Monthly classes, open details"
+              accessibilityLabel={t('classesTab.monthlyA11y')}
               onPress={() => router.push('/classes/monthly')}
               style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
             >
               <View style={styles.row}>
-                <Text style={styles.cardTitle}>🗓️ This month</Text>
-                <Text style={styles.link}>View</Text>
+                <Text style={styles.cardTitle}>{t('classesTab.monthlyCard')}</Text>
+                <Text style={styles.link}>{t('common.view')}</Text>
               </View>
               <View style={styles.activityRow}>
                 <View style={styles.activityCount}>
                   <Text style={[styles.big, styles.activityStatNumber]}>{currentMonthClassCount}</Text>
-                  <Text style={styles.activityStatLabel}>Classes</Text>
+                  <Text style={styles.activityStatLabel}>{t('common.classes')}</Text>
                 </View>
                 <View style={styles.bars}>
                   {monthlyBars.map((m) => (
@@ -161,21 +197,33 @@ export default function ClassesScreen() {
               </View>
             </Pressable>
 
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>🩰 Next Class</Text>
-              <Text style={styles.time}>10:00 <Text style={styles.light}>Fri Jun 12</Text></Text>
-              <Text style={styles.subtle}>📍 DOCK 11</Text>
-            </View>
+            {nextClass ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('classesTab.nextClassA11y')}
+                onPress={openNextClassActions}
+                style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+              >
+                <Text style={styles.cardTitle}>{t('classesTab.nextClass')}</Text>
+                <Text style={styles.time}>
+                  {formatTime24(new Date(nextClass.dateTimeISO), locale)}{' '}
+                  <Text style={styles.light}>
+                    {formatShortDate(new Date(nextClass.dateTimeISO), locale)}
+                  </Text>
+                </Text>
+                <Text style={styles.subtle}>📍 {nextClass.school}</Text>
+              </Pressable>
+            ) : null}
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Studios attended, open details"
+              accessibilityLabel={t('classesTab.studiosA11y')}
               onPress={() => router.push('/classes/studios')}
               style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
             >
               <View style={styles.row}>
-                <Text style={styles.cardTitle}>🤎 Studios Attended</Text>
-                <Text style={styles.link}>View</Text>
+                <Text style={styles.cardTitle}>{t('classesTab.studios')}</Text>
+                <Text style={styles.link}>{t('common.view')}</Text>
               </View>
               {studioSegments.length > 0 ? (
                 <>
@@ -187,29 +235,17 @@ export default function ClassesScreen() {
                       />
                     ))}
                   </View>
-                  <Text style={[styles.legendLine, styles.legendLineFirst]}>
-                    {studioSegments.slice(0, 3).map((s, i) => (
-                      <Fragment key={s.name}>
-                        {i > 0 ? <Text>    </Text> : null}
+                  <View style={styles.legend}>
+                    {studioSegments.map((s) => (
+                      <View key={s.name} style={styles.legendItem}>
                         <Text style={[styles.legendDot, { color: s.color }]}>●</Text>
-                        <Text> {s.displayName}</Text>
-                      </Fragment>
+                        <Text style={styles.legendLabel}>{s.displayName}</Text>
+                      </View>
                     ))}
-                  </Text>
-                  {studioSegments.length > 3 ? (
-                    <Text style={[styles.legendLine, styles.legendLineSecond]}>
-                      {studioSegments.slice(3).map((s, i) => (
-                        <Fragment key={s.name}>
-                          {i > 0 ? <Text>    </Text> : null}
-                          <Text style={[styles.legendDot, { color: s.color }]}>●</Text>
-                          <Text> {s.displayName}</Text>
-                        </Fragment>
-                      ))}
-                    </Text>
-                  ) : null}
+                  </View>
                 </>
               ) : (
-                <Text style={styles.studioEmpty}>Log a class to see studios here.</Text>
+                <Text style={styles.studioEmpty}>{t('classesTab.studiosEmpty')}</Text>
               )}
             </Pressable>
 
@@ -224,13 +260,20 @@ export default function ClassesScreen() {
         variant="classes"
         onClose={() => setGoalsOpen(false)}
       />
+      <NextClassActionsSheet
+        visible={nextClassActionsOpen}
+        onClose={() => setNextClassActionsOpen(false)}
+        onAddToCalendar={addNextClassToCalendar}
+        onOpenMap={openNextClassMap}
+      />
     </View>
     </SwipeBetweenTabShell>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: screenBackground },
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
+  screen: { flex: 1, backgroundColor: c.screenBackground },
   hero: {
     height: 278,
     paddingTop: 88,
@@ -240,7 +283,7 @@ const styles = StyleSheet.create({
   },
   heroBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: screenBackground,
+    backgroundColor: c.screenBackground,
   },
   heroImage: {
     ...StyleSheet.absoluteFillObject,
@@ -280,12 +323,12 @@ const styles = StyleSheet.create({
     height: 58,
     borderRadius: 29,
     overflow: 'hidden',
-    backgroundColor: '#e8e6ed',
+    backgroundColor: c.avatarPlaceholder,
   },
   avatarPressed: {
     opacity: 0.88,
   },
-  card: { backgroundColor: '#fff', borderRadius: 34, marginHorizontal: 16, marginTop: 22, padding: 24 },
+  card: { backgroundColor: c.cardBackground, borderRadius: 34, marginHorizontal: 16, marginTop: 22, padding: 24 },
   cardFirst: { marginTop: -52, zIndex: 2 },
   cardPressed: { opacity: 0.92 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -300,7 +343,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#b8b8b8',
+    color: c.textLink,
     letterSpacing: letterTight,
   },
   stats: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 36, marginBottom: 28 },
@@ -310,7 +353,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 48,
     fontWeight: weightSemibold,
-    color: '#000',
+    color: c.textStat,
     letterSpacing: letterTight,
   },
   muted: {
@@ -318,15 +361,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
   },
-  progressBg: { height: 16, borderRadius: 8, backgroundColor: '#f0f0f0', overflow: 'hidden' },
+  progressBg: { height: 16, borderRadius: 8, backgroundColor: c.progressTrack, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: CLASSES_ACCENT, borderRadius: 8 },
   rightMuted: {
     fontFamily: sfPro,
     textAlign: 'right',
-    color: '#b7b7b7',
+    color: c.textSecondary,
     fontWeight: weightSemibold,
     marginTop: 10,
     letterSpacing: letterTight,
@@ -337,11 +380,12 @@ const styles = StyleSheet.create({
     fontWeight: weightSemibold,
     marginTop: 28,
     letterSpacing: letterTight,
+    color: c.textStat,
   },
-  light: { fontFamily: sfPro, color: '#b7b7b7', fontWeight: weightSemibold, letterSpacing: letterTight },
+  light: { fontFamily: sfPro, color: c.textSecondary, fontWeight: weightSemibold, letterSpacing: letterTight },
   subtle: {
     fontFamily: sfPro,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     fontSize: 16,
     fontWeight: weightSemibold,
     marginTop: 12,
@@ -363,28 +407,34 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
     textAlign: 'center',
   },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   bar: { width: 14, borderRadius: 7 },
-  barPast: { backgroundColor: '#f0f0f0' },
+  barPast: { backgroundColor: c.barPast },
   barCurrent: { backgroundColor: CLASSES_ACCENT },
-  studioBar: { height: 24, borderRadius: 6, backgroundColor: '#eee', flexDirection: 'row', overflow: 'hidden', marginTop: 24, marginBottom: 14 },
+  studioBar: { height: 24, borderRadius: 6, backgroundColor: c.barTrack, flexDirection: 'row', overflow: 'hidden', marginTop: 24, marginBottom: 14 },
   segment: { height: '100%' },
-  legendLine: {
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 6,
+    columnGap: 16,
+    marginTop: 6,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  legendLabel: {
     fontFamily: sfPro,
     fontSize: 12,
-    color: '#222',
+    color: c.legendText,
     fontWeight: weightSemibold,
     letterSpacing: -0.35,
-  },
-  legendLineFirst: {
-    marginTop: 6,
-  },
-  legendLineSecond: {
-    marginTop: 6,
   },
   legendDot: {
     fontSize: 12,
@@ -394,7 +444,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
     marginTop: 24,
   },

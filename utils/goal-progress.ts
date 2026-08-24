@@ -37,6 +37,10 @@ export type GoalCardStats = {
   progressPct: number;
 };
 
+export function isGoalReached(stats: GoalCardStats): boolean {
+  return stats.progressTarget > 0 && stats.progressValue >= stats.progressTarget;
+}
+
 function progressPct(value: number, target: number): number {
   if (target <= 0) return 0;
   return Math.min(100, Math.round((value / target) * 100));

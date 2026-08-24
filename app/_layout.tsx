@@ -9,6 +9,11 @@ import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { logSupabaseEnvDiagnostics } from '@/lib/env';
+import { AuthProvider } from '@/contexts/auth-context';
+import { GoalsProvider } from '@/contexts/goals-context';
+import { LocaleProvider } from '@/contexts/locale-context';
+import { PracticeLogProvider } from '@/contexts/practice-log-context';
+import { ClassLogProvider } from '@/contexts/class-log-context';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -39,12 +44,23 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-        </Stack>
+        <LocaleProvider>
+          <AuthProvider>
+            <GoalsProvider>
+              <PracticeLogProvider>
+                <ClassLogProvider>
+                  <Stack screenOptions={{ headerShown: false }}>
+                    <Stack.Screen name="index" />
+                    <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+                    <Stack.Screen name="(tabs)" />
+                    <Stack.Screen name="dance" options={{ animation: 'fade', gestureEnabled: false }} />
+                    <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+                  </Stack>
+                </ClassLogProvider>
+              </PracticeLogProvider>
+            </GoalsProvider>
+          </AuthProvider>
+        </LocaleProvider>
         <StatusBar style="auto" />
       </ThemeProvider>
     </GestureHandlerRootView>

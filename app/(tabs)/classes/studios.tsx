@@ -3,8 +3,11 @@ import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
+import type { AppColorsPalette } from '@/constants/app-colors';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import { useClassLog } from '@/contexts/class-log-context';
+import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
 import { buildStudioAttendance } from '@/utils/studio-attendance';
 
 const TRACK_HEIGHT = 10;
@@ -12,23 +15,33 @@ const TRACK_HEIGHT = 10;
 export default function StudiosAttendedScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const colors = useAppColors();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const { t } = useTranslation();
   const { entries } = useClassLog();
   const year = new Date().getFullYear();
 
-  const studios = useMemo(() => buildStudioAttendance(entries, year), [entries, year]);
+  const studios = useMemo(
+    () =>
+      buildStudioAttendance(entries, year, {
+        unknown: t('common.unknown'),
+        most: t('common.most'),
+      }),
+    [entries, year, t],
+  );
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 8 }]}>
       <View style={styles.topBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => router.back()}
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
         >
           <Text style={styles.backGlyph}>‹</Text>
         </Pressable>
-        <Text style={styles.screenTitle}>Studios</Text>
+        <Text style={styles.screenTitle}>{t('studios.title')}</Text>
         <View style={styles.topBarSpacer} />
       </View>
 
@@ -37,10 +50,10 @@ export default function StudiosAttendedScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
       >
-        <Text style={styles.sectionTitle}>Studios Attended {year}</Text>
+        <Text style={styles.sectionTitle}>{t('studios.sectionTitle', { year })}</Text>
 
         {studios.length === 0 ? (
-          <Text style={styles.emptyText}>No studios logged for {year} yet.</Text>
+          <Text style={styles.emptyText}>{t('studios.empty', { year })}</Text>
         ) : (
           <View style={styles.list}>
             {studios.map((studio) => (
@@ -69,10 +82,11 @@ export default function StudiosAttendedScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: screenBackground,
+    backgroundColor: c.screenBackground,
   },
   scroll: {
     flex: 1,
@@ -88,14 +102,14 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#e8e8ec',
+    backgroundColor: c.headerCircle,
     alignItems: 'center',
     justifyContent: 'center',
   },
   backGlyph: {
     fontFamily: sfPro,
     fontSize: 28,
-    color: '#333',
+    color: c.headerButtonText,
     fontWeight: weightSemibold,
     marginTop: -2,
     includeFontPadding: false,
@@ -107,7 +121,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 18,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   scrollContent: {
@@ -118,7 +132,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 22,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     marginBottom: 28,
   },
@@ -126,7 +140,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 15,
     fontWeight: weightSemibold,
-    color: '#b7b7b7',
+    color: c.textSecondary,
     letterSpacing: letterTight,
   },
   list: {
@@ -145,7 +159,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     marginRight: 12,
   },
@@ -153,13 +167,13 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
   },
   track: {
     height: TRACK_HEIGHT,
     borderRadius: TRACK_HEIGHT / 2,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: c.progressTrack,
     overflow: 'hidden',
   },
   fill: {

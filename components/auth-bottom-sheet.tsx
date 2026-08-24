@@ -1,14 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type Animated from 'react-native-reanimated';
 
 import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { ProfileAvatar, profileAvatarBaseStyle } from '@/components/profile-avatar';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
+import type { AppColorsPalette } from '@/constants/app-colors';
 import { CLASSES_ACCENT, PRACTICE_ACCENT } from '@/constants/tab-colors';
-import { letterTight, screenBackground, sfPro, weightSemibold } from '@/constants/typography';
+import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
+import { useAppColors } from '@/hooks/use-app-colors';
+import { useTranslation } from '@/contexts/locale-context';
 
 export type AuthSheetMode = 'signIn' | 'signUp';
 export type AuthSheetVariant = 'classes' | 'practice';
@@ -36,6 +39,9 @@ type PasswordFieldProps = {
   onFocus?: () => void;
   textContentType: 'password' | 'newPassword';
   autoComplete: 'password' | 'password-new';
+  styles: ReturnType<typeof createStyles>;
+  placeholderColor: string;
+  iconMuted: string;
 };
 
 function PasswordField({
@@ -47,7 +53,11 @@ function PasswordField({
   onFocus,
   textContentType,
   autoComplete,
+  styles,
+  placeholderColor,
+  iconMuted,
 }: PasswordFieldProps) {
+  const { t } = useTranslation();
   return (
     <View style={styles.passwordRow}>
       <TextInput
@@ -55,7 +65,7 @@ function PasswordField({
         onChangeText={onChangeText}
         onFocus={onFocus}
         placeholder={placeholder}
-        placeholderTextColor="#b7b7b7"
+        placeholderTextColor={placeholderColor}
         secureTextEntry={!visible}
         textContentType={textContentType}
         autoComplete={autoComplete}
@@ -63,7 +73,7 @@ function PasswordField({
       />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+        accessibilityLabel={visible ? t('auth.hidePassword') : t('auth.showPassword')}
         onPress={() => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           onToggleVisible();
@@ -71,28 +81,11 @@ function PasswordField({
         style={({ pressed }) => [styles.eyeBtn, pressed && styles.pressed]}
         hitSlop={8}
       >
-        <Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={22} color="#888" />
+        <Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={22} color={iconMuted} />
       </Pressable>
     </View>
   );
 }
-
-const COPY = {
-  signIn: {
-    title: 'Sign In',
-    subtitle: 'Return to your practice',
-    confirmLabel: 'Sign in',
-    footerPrefix: "Don't have an account? ",
-    footerLink: 'Sign up',
-  },
-  signUp: {
-    title: 'Sign Up',
-    subtitle: 'Begin your dance journey',
-    confirmLabel: 'Sign up',
-    footerPrefix: 'Already have an account? ',
-    footerLink: 'Sign in',
-  },
-} as const;
 
 export function AuthBottomSheet({
   visible,
@@ -107,11 +100,17 @@ export function AuthBottomSheet({
   onSignUp,
   onRequestPasswordReset,
 }: Props) {
+  const colors = useAppColors();
+  const { t } = useTranslation();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { translateY, closeAnimated, openAnimated, resetInstant, backdropAnimStyle, screenHeight } =
     useBottomSheetAnimation(onClose);
 
   const accent = variant === 'practice' ? PRACTICE_ACCENT : CLASSES_ACCENT;
-  const copy = COPY[mode];
+  const confirmLabel = mode === 'signIn' ? t('auth.signInConfirm') : t('auth.signUpConfirm');
+  const footerPrefix =
+    mode === 'signIn' ? t('auth.signInFooterPrefix') : t('auth.signUpFooterPrefix');
+  const footerLink = mode === 'signIn' ? t('auth.signUpLink') : t('auth.signInLink');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -159,7 +158,7 @@ export function AuthBottomSheet({
   const onSubmit = useCallback(async () => {
     if (!canSubmit || submitting) return;
     if (mode === 'signUp' && !passwordsMatch) {
-      setAuthError('Passwords do not match.');
+      setAuthError(t('auth.passwordsMismatch'));
       return;
     }
     setSubmitting(true);
@@ -172,11 +171,11 @@ export function AuthBottomSheet({
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setAuthError(err instanceof Error ? err.message : t('auth.genericError'));
     } finally {
       setSubmitting(false);
     }
-  }, [canSubmit, submitting, mode, email, password, passwordsMatch, onSignIn, onSignUp]);
+  }, [canSubmit, submitting, mode, email, password, passwordsMatch, onSignIn, onSignUp, t]);
 
   const switchMode = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -192,15 +191,15 @@ export function AuthBottomSheet({
     setSubmitting(true);
     try {
       await onRequestPasswordReset(email);
-      setResetMessage('Check your email for a password reset link.');
+      setResetMessage(t('auth.resetSent'));
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
       setResetMessage(null);
-      setAuthError(err instanceof Error ? err.message : 'Could not send reset email.');
+      setAuthError(err instanceof Error ? err.message : t('auth.resetFailed'));
     } finally {
       setSubmitting(false);
     }
-  }, [email, onRequestPasswordReset]);
+  }, [email, onRequestPasswordReset, t]);
 
   return (
     <BottomSheetScaffold
@@ -212,12 +211,12 @@ export function AuthBottomSheet({
       onConfirm={() => void onSubmit()}
       confirmAccent={accent}
       confirmDisabled={!canSubmit || submitting}
-      confirmLabel={copy.confirmLabel}
+      confirmLabel={confirmLabel}
       scrollRef={scrollRef}
     >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Change profile photo"
+              accessibilityLabel={t('auth.changePhoto')}
               onPress={onPickAvatar}
               style={({ pressed }) => [styles.avatarWrap, pressed && styles.pressed]}
             >
@@ -228,12 +227,16 @@ export function AuthBottomSheet({
                 style={profileAvatarBaseStyle.base}
               />
               <View style={styles.cameraBadge}>
-                <Ionicons name="camera" size={16} color="#111" />
+                <Ionicons name="camera" size={16} color={colors.textPrimary} />
               </View>
             </Pressable>
 
-            <Text style={styles.title}>{copy.title}</Text>
-            <Text style={styles.subtitle}>{copy.subtitle}</Text>
+            <Text style={styles.title}>
+              {mode === 'signIn' ? t('auth.signInTitle') : t('auth.signUpTitle')}
+            </Text>
+            <Text style={styles.subtitle}>
+              {mode === 'signIn' ? t('auth.signInSubtitle') : t('auth.signUpSubtitle')}
+            </Text>
             {authError ? <Text style={styles.authError}>{authError}</Text> : null}
             {resetMessage ? <Text style={styles.resetMessage}>{resetMessage}</Text> : null}
 
@@ -242,8 +245,8 @@ export function AuthBottomSheet({
                 value={email}
                 onChangeText={setEmail}
                 onFocus={scrollFocusedFieldIntoView}
-                placeholder="Email"
-                placeholderTextColor="#b7b7b7"
+                placeholder={t('auth.email')}
+                placeholderTextColor={colors.placeholder}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -255,11 +258,14 @@ export function AuthBottomSheet({
                 value={password}
                 onChangeText={setPassword}
                 onFocus={scrollFocusedFieldIntoView}
-                placeholder="Password"
+                placeholder={t('auth.password')}
                 visible={showPassword}
                 onToggleVisible={() => setShowPassword((v) => !v)}
                 textContentType={mode === 'signUp' ? 'newPassword' : 'password'}
                 autoComplete={mode === 'signUp' ? 'password-new' : 'password'}
+                styles={styles}
+                placeholderColor={colors.placeholder}
+                iconMuted={colors.iconMuted}
               />
               {mode === 'signUp' ? (
                 <>
@@ -268,11 +274,14 @@ export function AuthBottomSheet({
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
                     onFocus={scrollFocusedFieldIntoView}
-                    placeholder="Confirm password"
+                    placeholder={t('auth.confirmPassword')}
                     visible={showConfirmPassword}
                     onToggleVisible={() => setShowConfirmPassword((v) => !v)}
                     textContentType="newPassword"
                     autoComplete="password-new"
+                    styles={styles}
+                    placeholderColor={colors.placeholder}
+                    iconMuted={colors.iconMuted}
                   />
                 </>
               ) : null}
@@ -281,12 +290,12 @@ export function AuthBottomSheet({
             {mode === 'signIn' ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Forgot password"
+                accessibilityLabel={t('auth.forgotPassword')}
                 disabled={submitting}
                 onPress={() => void onForgotPassword()}
                 style={styles.forgotPress}
               >
-                <Text style={[styles.forgotText, { color: accent }]}>Forgot password?</Text>
+                <Text style={[styles.forgotText, { color: accent }]}>{t('auth.forgotPassword')}</Text>
               </Pressable>
             ) : null}
 
@@ -296,15 +305,16 @@ export function AuthBottomSheet({
               style={styles.footerPress}
             >
               <Text style={styles.footerText}>
-                {copy.footerPrefix}
-                <Text style={[styles.footerLink, { color: accent }]}>{copy.footerLink}</Text>
+                {footerPrefix}
+                <Text style={[styles.footerLink, { color: accent }]}>{footerLink}</Text>
               </Text>
             </Pressable>
     </BottomSheetScaffold>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (c: AppColorsPalette) =>
+  StyleSheet.create({
   avatarWrap: {
     alignSelf: 'center',
     marginBottom: 20,
@@ -317,17 +327,17 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: screenBackground,
+    borderColor: c.screenBackground,
   },
   title: {
     fontFamily: sfPro,
     fontSize: 28,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     textAlign: 'center',
     marginBottom: 8,
@@ -336,7 +346,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 16,
     fontWeight: weightSemibold,
-    color: '#9a9a9a',
+    color: c.textTertiary,
     letterSpacing: letterTight,
     textAlign: 'center',
     marginBottom: 12,
@@ -345,7 +355,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#c44',
+    color: c.errorText,
     letterSpacing: letterTight,
     textAlign: 'center',
     marginBottom: 16,
@@ -355,7 +365,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 14,
     fontWeight: weightSemibold,
-    color: '#4a4a4a',
+    color: c.messageText,
     letterSpacing: letterTight,
     textAlign: 'center',
     marginBottom: 16,
@@ -373,25 +383,25 @@ const styles = StyleSheet.create({
     letterSpacing: letterTight,
   },
   fieldCard: {
-    backgroundColor: '#fff',
+    backgroundColor: c.cardBackground,
     borderRadius: 24,
     paddingHorizontal: 18,
     marginBottom: 24,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#ebebeb',
+    borderColor: c.border,
     overflow: 'hidden',
   },
   fieldInput: {
     fontFamily: sfPro,
     fontSize: 17,
     fontWeight: weightSemibold,
-    color: '#111',
+    color: c.textPrimary,
     letterSpacing: letterTight,
     paddingVertical: 16,
   },
   fieldDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#ebebeb',
+    backgroundColor: c.border,
   },
   passwordRow: {
     flexDirection: 'row',
@@ -415,7 +425,7 @@ const styles = StyleSheet.create({
     fontFamily: sfPro,
     fontSize: 15,
     fontWeight: weightSemibold,
-    color: '#9a9a9a',
+    color: c.textTertiary,
     letterSpacing: letterTight,
     textAlign: 'center',
   },

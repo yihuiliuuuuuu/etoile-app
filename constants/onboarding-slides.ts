@@ -40,11 +40,6 @@ export const ONBOARDING_SLIDES: OnboardingSlide[] = [
     text: 'A simple space to track classes, document progress, and stay motivated through the highs and lows of training.',
   },
   {
-    id: '06',
-    kind: 'body',
-    text: 'A quiet companion for the journey. Étoile is built for dancers who care deeply about growth, consistency, and the beauty of showing up again and again.',
-  },
-  {
     id: '07',
     kind: 'body',
     text: 'Built by dancers,\nfor dancers.',
