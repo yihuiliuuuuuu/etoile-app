@@ -40,6 +40,8 @@ export function GoalProgressCard({ variant, stats, cycleLabel, onOpenGoals, styl
   const reached = isGoalReached(stats);
 
   const accent = variant === 'classes' ? CLASSES_ACCENT : PRACTICE_ACCENT;
+  // Accent-colored title text uses a dark-mode-brightened classes accent for contrast.
+  const textAccent = variant === 'classes' ? colors.classesAccentText : accent;
   const gradientEnd = variant === 'classes' ? CLASSES_ACCENT_GRADIENT_END : PRACTICE_ACCENT_GRADIENT_END;
   const emoji = variant === 'classes' ? '☝🏽' : '✌🏼';
 
@@ -103,7 +105,7 @@ export function GoalProgressCard({ variant, stats, cycleLabel, onOpenGoals, styl
   const cardBody = (
     <>
       <View style={styles.row}>
-        <Text style={styles.cardTitle}>
+        <Text style={[styles.cardTitle, { color: textAccent }]}>
           {reached ? t('goals.reachedTitle') : `${emoji} ${t('goals.goalLabel', { cycle: cycleLabel })}`}
         </Text>
         {reached ? (

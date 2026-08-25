@@ -1,7 +1,8 @@
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -14,8 +15,8 @@ import {
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
-  useAnimatedKeyboard,
   useAnimatedStyle,
+  useSharedValue,
   withTiming,
   type AnimatedStyle,
   type SharedValue,
@@ -89,7 +90,24 @@ export function BottomSheetScaffold({
   children,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const keyboard = useAnimatedKeyboard();
+  // Reanimated's useAnimatedKeyboard reports 0 on Android when the focused input
+  // is inside a Modal (software-mansion/react-native-reanimated#5754), and calling
+  // it also disables the OS adjustResize app-wide. iOS relies on the ScrollView's
+  // automaticallyAdjustKeyboardInsets instead, so we only track height on Android.
+  const keyboardHeight = useSharedValue(0);
+  useEffect(() => {
+    if (Platform.OS === 'ios') return;
+    const onShow = Keyboard.addListener('keyboardDidShow', (e) => {
+      keyboardHeight.value = withTiming(e.endCoordinates.height, { duration: 220 });
+    });
+    const onHide = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardHeight.value = withTiming(0, { duration: 220 });
+    });
+    return () => {
+      onShow.remove();
+      onHide.remove();
+    };
+  }, [keyboardHeight]);
   const colors = useAppColors();
   const { t } = useTranslation();
   const resolvedConfirmLabel = confirmLabel ?? t('sheet.confirm');
@@ -104,8 +122,13 @@ export function BottomSheetScaffold({
       ? screenHeight * sheetHeightFraction
       : screenHeight - insets.top - TOP_GAP;
 
+  // iOS handles the keyboard via the ScrollView's automaticallyAdjustKeyboardInsets
+  // (keyboardHeight stays 0 there). On Android we shrink the sheet by the keyboard
+  // height and lift it up so its bottom rests on top of the keyboard, making the
+  // scroll viewport the visible area above the keyboard — mirroring iOS.
   const sheetAnim = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
+    height: sheetHeight - keyboardHeight.value,
+    transform: [{ translateY: translateY.value - keyboardHeight.value }],
   }));
 
   const dragGesture = Gesture.Pan()
@@ -124,17 +147,14 @@ export function BottomSheetScaffold({
       }
     });
 
-  const contentAnim = useAnimatedStyle(() => ({
-    paddingBottom:
-      Math.max(insets.bottom, 16) + 24 + (Platform.OS === 'ios' ? 0 : keyboard.height.value),
-  }));
+  const contentBottomPadding =
+    Math.max(insets.bottom, 16) + 24 + (Platform.OS === 'ios' ? 24 : 0);
 
   const bodyContentStyle = [
     styles.scrollContent,
     centerContent ? styles.centeredContent : null,
-    !centerContent ? { paddingTop: headerHeight + 4 } : null,
+    !centerContent ? { paddingTop: headerHeight + 4, paddingBottom: contentBottomPadding } : null,
     contentContainerStyle,
-    !centerContent ? contentAnim : null,
   ];
 
   const body = centerContent ? (
@@ -173,7 +193,7 @@ export function BottomSheetScaffold({
         <SheetBackdrop animatedStyle={backdropAnimStyle} onPress={onBackdropPress ?? onClose} />
 
         <Animated.View
-          style={[styles.sheet, { height: sheetHeight }, sheetAnim]}
+          style={[styles.sheet, sheetAnim]}
           renderToHardwareTextureAndroid={Platform.OS === 'android'}
         >
           {body}

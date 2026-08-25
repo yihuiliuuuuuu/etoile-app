@@ -45,7 +45,13 @@ function MenuGlassShell({
   isDark: boolean;
   children: ReactNode;
 }) {
-  const shellBorder = isDark ? '#48484a' : 'rgba(255, 255, 255, 0.65)';
+  const shellBorder = isDark
+    ? '#48484a'
+    : // Android light mode sits on a white background, so a near-white border is
+      // invisible — use a faint gray hairline to match the floating tab bar.
+      Platform.OS === 'android'
+      ? 'rgba(0, 0, 0, 0.06)'
+      : 'rgba(255, 255, 255, 0.65)';
   const shellStyle = [styles.menuShell, { borderColor: shellBorder }];
 
   if (Platform.OS === 'ios') {

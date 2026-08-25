@@ -8,6 +8,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 type Props = {
   visible: boolean;
   title: string;
+  message?: string;
   cancelLabel: string;
   confirmLabel: string;
   destructive?: boolean;
@@ -41,6 +42,7 @@ function DialogGlassShell({
 export function GlassConfirmDialog({
   visible,
   title,
+  message,
   cancelLabel,
   confirmLabel,
   destructive = false,
@@ -50,6 +52,7 @@ export function GlassConfirmDialog({
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const titleColor = isDark ? '#f5f5f7' : '#111111';
+  const messageColor = isDark ? '#aeaeb2' : '#4a4a4a';
   const cancelTextColor = isDark ? '#f5f5f7' : '#111111';
   const confirmTextColor = destructive ? '#ff3b30' : isDark ? '#0a84ff' : '#007aff';
   const buttonBg = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.06)';
@@ -60,7 +63,12 @@ export function GlassConfirmDialog({
         <Pressable style={styles.backdrop} onPress={onCancel} accessibilityLabel={cancelLabel} />
         <View style={styles.center} pointerEvents="box-none">
           <DialogGlassShell isDark={isDark}>
-            <Text style={[styles.title, { color: titleColor }]}>{title}</Text>
+            <Text style={[styles.title, { color: titleColor }, message ? styles.titleWithMessage : null]}>
+              {title}
+            </Text>
+            {message ? (
+              <Text style={[styles.message, { color: messageColor }]}>{message}</Text>
+            ) : null}
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
@@ -128,6 +136,19 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: weightSemibold,
     letterSpacing: letterTight,
+    textAlign: 'center',
+    marginBottom: 18,
+    ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
+  },
+  titleWithMessage: {
+    marginBottom: 8,
+  },
+  message: {
+    fontFamily: sfPro,
+    fontSize: 14,
+    fontWeight: '400',
+    letterSpacing: letterTight,
+    lineHeight: 20,
     textAlign: 'center',
     marginBottom: 18,
     ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),

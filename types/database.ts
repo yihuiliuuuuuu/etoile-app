@@ -65,6 +65,7 @@ export type Database = {
           date_time_iso: string;
           school: string;
           techniques: string[];
+          notes: string;
           created_at: string;
           updated_at: string;
         };
@@ -74,6 +75,7 @@ export type Database = {
           date_time_iso: string;
           school: string;
           techniques?: string[];
+          notes?: string;
           created_at?: string;
           updated_at?: string;
         };
@@ -81,6 +83,7 @@ export type Database = {
           date_time_iso?: string;
           school?: string;
           techniques?: string[];
+          notes?: string;
           updated_at?: string;
         };
         Relationships: [];

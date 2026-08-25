@@ -24,6 +24,7 @@ export function TabEmptyState({ variant, onStartDance, style }: TabEmptyStatePro
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { t } = useTranslation();
   const accent = variant === 'classes' ? CLASSES_ACCENT : PRACTICE_ACCENT;
+  const textAccent = variant === 'classes' ? colors.classesAccentText : accent;
   const title = variant === 'classes' ? t('empty.classesTitle') : t('empty.practiceTitle');
   const body = variant === 'classes' ? t('empty.classesSubtitle') : t('empty.practiceSubtitle');
   const cta = variant === 'classes' ? t('empty.classesCta') : t('empty.practiceCta');
@@ -39,7 +40,7 @@ export function TabEmptyState({ variant, onStartDance, style }: TabEmptyStatePro
         onPress={onStartDance}
         style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
       >
-        <Text style={[styles.ctaLabel, { color: accent }]}>{cta}</Text>
+        <Text style={[styles.ctaLabel, { color: textAccent }]}>{cta}</Text>
       </Pressable>
     </View>
   );

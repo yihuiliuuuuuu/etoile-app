@@ -1,4 +1,5 @@
 import { AuthBottomSheet, type AuthSheetMode, type AuthSheetVariant } from '@/components/auth-bottom-sheet';
+import { GlassConfirmDialog } from '@/components/glass-confirm-dialog';
 import { ProfileAvatarMenu } from '@/components/profile-avatar-menu';
 import { getSyncUserId } from '@/lib/get-sync-user-id';
 import { isSupabaseConfigured } from '@/lib/env';
@@ -116,6 +117,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sheetMode, setSheetMode] = useState<AuthSheetMode>('signUp');
   const [sheetVariant, setSheetVariant] = useState<AuthSheetVariant>('classes');
   const [profileMenuVisible, setProfileMenuVisible] = useState(false);
+  const [signOutDialogVisible, setSignOutDialogVisible] = useState(false);
+  const [deleteAccountDialogVisible, setDeleteAccountDialogVisible] = useState(false);
   const profileMenuVariantRef = useRef<AuthSheetVariant>('classes');
   const signUpPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -413,6 +416,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const confirmSignOut = useCallback(() => {
+    if (Platform.OS === 'android') {
+      // Let the profile menu modal finish dismissing before the confirm modal opens.
+      setTimeout(() => setSignOutDialogVisible(true), 250);
+      return;
+    }
     Alert.alert(t('profile.signOutTitle'), t('profile.signOutBody'), [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('profile.signOut'), style: 'destructive', onPress: () => void signOut() },
@@ -420,6 +428,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signOut, t]);
 
   const confirmDeleteAccount = useCallback(() => {
+    if (Platform.OS === 'android') {
+      setTimeout(() => setDeleteAccountDialogVisible(true), 250);
+      return;
+    }
     Alert.alert(t('profile.deleteAccountTitle'), t('profile.deleteAccountBody'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
@@ -429,6 +441,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
     ]);
   }, [deleteAccount, t]);
+
+  const performSignOut = useCallback(() => {
+    setSignOutDialogVisible(false);
+    void signOut();
+  }, [signOut]);
+
+  const performDeleteAccount = useCallback(() => {
+    setDeleteAccountDialogVisible(false);
+    void deleteAccount();
+  }, [deleteAccount]);
 
   const notifyEntryCreated = useCallback(
     (variant: AuthSheetVariant, isCreate: boolean) => {
@@ -582,26 +604,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         onRequestPasswordReset={requestPasswordReset}
       />
       {Platform.OS === 'android' ? (
-        <ProfileAvatarMenu
-          visible={profileMenuVisible}
-          isSignedIn={isSignedIn}
-          strings={{
-            changePhoto: t('profile.changePhoto'),
-            signOut: t('profile.signOut'),
-            signIn: t('auth.signInConfirm'),
-            switchLanguage: otherLocaleLabel,
-            deleteAccount: t('profile.deleteAccount'),
-          }}
-          onClose={closeProfileMenu}
-          onChangePhoto={() => void pickAvatar()}
-          onSignOut={confirmSignOut}
-          onSwitchLanguage={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            toggleLocale();
-          }}
-          onSignIn={() => openSignIn(profileMenuVariantRef.current)}
-          onDeleteAccount={confirmDeleteAccount}
-        />
+        <>
+          <ProfileAvatarMenu
+            visible={profileMenuVisible}
+            isSignedIn={isSignedIn}
+            strings={{
+              changePhoto: t('profile.changePhoto'),
+              signOut: t('profile.signOut'),
+              signIn: t('auth.signInConfirm'),
+              switchLanguage: otherLocaleLabel,
+              deleteAccount: t('profile.deleteAccount'),
+            }}
+            onClose={closeProfileMenu}
+            onChangePhoto={() => void pickAvatar()}
+            onSignOut={confirmSignOut}
+            onSwitchLanguage={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              toggleLocale();
+            }}
+            onSignIn={() => openSignIn(profileMenuVariantRef.current)}
+            onDeleteAccount={confirmDeleteAccount}
+          />
+          <GlassConfirmDialog
+            visible={signOutDialogVisible}
+            title={t('profile.signOutTitle')}
+            message={t('profile.signOutBody')}
+            cancelLabel={t('common.cancel')}
+            confirmLabel={t('profile.signOut')}
+            destructive
+            onCancel={() => setSignOutDialogVisible(false)}
+            onConfirm={performSignOut}
+          />
+          <GlassConfirmDialog
+            visible={deleteAccountDialogVisible}
+            title={t('profile.deleteAccountTitle')}
+            message={t('profile.deleteAccountBody')}
+            cancelLabel={t('common.cancel')}
+            confirmLabel={t('profile.deleteAccount')}
+            destructive
+            onCancel={() => setDeleteAccountDialogVisible(false)}
+            onConfirm={performDeleteAccount}
+          />
+        </>
       ) : null}
     </AuthContext.Provider>
   );

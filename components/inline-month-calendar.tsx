@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { AppColorsPalette } from '@/constants/app-colors';
 import { PRACTICE_ACCENT, PRACTICE_ACCENT_SOFT } from '@/constants/tab-colors';
@@ -220,9 +220,11 @@ const createStyles = (c: AppColorsPalette) =>
     padding: 2,
   },
   dayBubble: {
-    minWidth: 36,
-    minHeight: 36,
+    width: 36,
+    height: 36,
     borderRadius: 18,
+    alignSelf: 'center',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -232,6 +234,8 @@ const createStyles = (c: AppColorsPalette) =>
     fontWeight: weightSemibold,
     color: c.textPrimary,
     letterSpacing: letterTight,
+    textAlign: 'center',
+    ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
   },
   pressed: {
     opacity: 0.75,

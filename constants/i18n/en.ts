@@ -26,6 +26,8 @@ export const en = {
     start: 'Start',
     date: 'Date',
     duration: 'Duration',
+    note: 'Note',
+    addReflection: 'Add a reflection…',
     searchingStudios: 'Searching studios…',
     upcoming: 'Upcoming',
     fromClass: 'Class',

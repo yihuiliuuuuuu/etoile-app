@@ -28,6 +28,8 @@ export const de: TranslationTree = {
     start: 'Start',
     date: 'Datum',
     duration: 'Dauer',
+    note: 'Notiz',
+    addReflection: 'Reflexion hinzufügen…',
     searchingStudios: 'Studios werden gesucht…',
     upcoming: 'Bevorstehend',
     fromClass: 'Kurs',

@@ -28,6 +28,7 @@ export type ClassLogEntry = {
   dateTimeISO: string;
   school: string;
   techniques: string[];
+  notes: string;
   createdAtISO: string;
   updatedAtISO: string;
 };

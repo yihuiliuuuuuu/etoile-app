@@ -12,6 +12,9 @@ export const AppColors = {
     barPast: '#f0f0f0',
     barTrack: '#eeeeee',
     legendText: '#222222',
+    // Classes accent used for accent-colored text (titles/text buttons). Kept as the
+    // deep indigo in light mode; brightened in dark mode for readable contrast.
+    classesAccentText: '#4832EE',
     avatarPlaceholder: '#e8e6ed',
     logCardBackground: '#ffffff',
     sectionHeader: '#111111',
@@ -61,6 +64,7 @@ export const AppColors = {
     barPast: '#2c2c2e',
     barTrack: '#2c2c2e',
     legendText: '#e5e5ea',
+    classesAccentText: '#6F5CFF',
     avatarPlaceholder: '#3a3a3c',
     logCardBackground: '#1c1c1e',
     sectionHeader: '#f5f5f7',

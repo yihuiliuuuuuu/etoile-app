@@ -25,6 +25,7 @@ export async function updateClassEntry(userId: string, entry: ClassLogEntry): Pr
       date_time_iso: entry.dateTimeISO,
       school: entry.school,
       techniques: entry.techniques,
+      notes: entry.notes,
       updated_at: entry.updatedAtISO,
     })
     .eq('id', entry.id)

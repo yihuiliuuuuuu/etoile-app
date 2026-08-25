@@ -116,6 +116,7 @@ export default function DanceScreen() {
         dateTimeISO: nowISO,
         school: '',
         techniques: [],
+        notes: '',
       });
       router.replace('/classes');
     }

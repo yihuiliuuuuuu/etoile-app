@@ -13,8 +13,11 @@ import {
   View,
 } from 'react-native';
 
+import type Animated from 'react-native-reanimated';
+
 import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { InlineMonthCalendar } from '@/components/inline-month-calendar';
+import { NoteField } from '@/components/note-field';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
 import { useStudioSuggestions } from '@/hooks/use-studio-suggestions';
 import type { AppColorsPalette } from '@/constants/app-colors';
@@ -221,6 +224,8 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
   const [selectedSchool, setSelectedSchool] = useState<string>('');
   const [addSchoolOpen, setAddSchoolOpen] = useState(false);
   const [newSchoolName, setNewSchoolName] = useState('');
+  const [noteText, setNoteText] = useState('');
+  const scrollRef = useRef<Animated.ScrollView>(null);
   const { suggestions, loading: suggestionsLoading } = useStudioSuggestions(
     newSchoolName,
     addSchoolOpen,
@@ -273,6 +278,7 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
       ? new Date(editingEntry.dateTimeISO)
       : defaultClassDateTime();
     setSelectedTech(editingEntry ? [...editingEntry.techniques] : []);
+    setNoteText(editingEntry?.notes ?? '');
     setSelectedDateTime(initial);
     setCalViewYear(initial.getFullYear());
     setCalViewMonth(initial.getMonth());
@@ -298,6 +304,11 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
     setAddSchoolOpen(false);
   }, []);
 
+  const onNoteFocus = useCallback(() => {
+    dismissPanels();
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 300);
+  }, [dismissPanels]);
+
   const onConfirm = useCallback(() => {
     if (!selectedSchool.trim()) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -309,6 +320,7 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
       dateTimeISO: selectedDateTime.toISOString(),
       school: selectedSchool,
       techniques: [...selectedTech],
+      notes: noteText.trim(),
     };
     const isCreate = !editingEntry;
     if (editingEntry) {
@@ -325,6 +337,7 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
     dismiss,
     editingEntry,
     isSignedIn,
+    noteText,
     notifyEntryCreated,
     selectedDateTime,
     selectedSchool,
@@ -528,6 +541,7 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
       onHardwareBack={onHardwareBack}
       onScrollBeginDrag={dismissPanels}
       overlay={addSchoolOverlay}
+      scrollRef={scrollRef}
     >
             <View style={styles.heroBlock}>
               <Image
@@ -687,6 +701,8 @@ export function ClassEntryBottomSheet({ visible, editingEntry, onClose }: Props)
                 );
               })}
             </View>
+
+            <NoteField value={noteText} onChangeText={setNoteText} onFocus={onNoteFocus} />
     </BottomSheetScaffold>
   );
 }

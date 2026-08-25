@@ -9,9 +9,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isExpoUINativeModuleAvailable } from '@/components/is-expo-ui-available';
 import type { FloatingTabId } from '@/components/tab-nav-types';
 import { floatingChromeBottom } from '@/constants/floating-chrome-inset';
-import { CLASSES_ACCENT, PRACTICE_ACCENT } from '@/constants/tab-colors';
+import { PRACTICE_ACCENT } from '@/constants/tab-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import { useTranslation } from '@/contexts/locale-context';
+import { useAppColors } from '@/hooks/use-app-colors';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export type { FloatingTabId };
@@ -109,10 +110,17 @@ function BlurFloatingTabNav({ active }: Props) {
   const insets = useSafeAreaInsets();
   const bottom = floatingChromeBottom(insets.bottom);
   const { t } = useTranslation();
+  const colors = useAppColors();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const inactiveColor = isDark ? '#d1d1d6' : '#333333';
-  const shellBorder = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.85)';
+  const shellBorder = isDark
+    ? 'rgba(255, 255, 255, 0.12)'
+    : // Android light mode sits on a white background, so the near-white iOS
+      // border is invisible — use a faint gray hairline to help it stand out.
+      Platform.OS === 'android'
+      ? 'rgba(0, 0, 0, 0.06)'
+      : 'rgba(255, 255, 255, 0.85)';
   const activeGlass = Platform.select({
     ios: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.72)',
     android: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.82)',
@@ -145,7 +153,7 @@ function BlurFloatingTabNav({ active }: Props) {
         <TabSegment
           id="classes"
           active={active}
-          accent={CLASSES_ACCENT}
+          accent={colors.classesAccentText}
           glyph="◆"
           label={t('tabs.classes')}
           inactiveColor={inactiveColor}

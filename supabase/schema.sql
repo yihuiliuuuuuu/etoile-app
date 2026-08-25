@@ -35,9 +35,14 @@ create table if not exists public.class_entries (
   date_time_iso timestamptz not null,
   school text not null,
   techniques text[] not null default '{}',
+  notes text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Migration for projects created before class notes existed.
+alter table public.class_entries
+  add column if not exists notes text not null default '';
 
 create index if not exists class_entries_user_id_idx on public.class_entries (user_id);
 create index if not exists class_entries_date_idx on public.class_entries (user_id, date_time_iso desc);

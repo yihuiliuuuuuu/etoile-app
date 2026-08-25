@@ -40,6 +40,7 @@ export function classRowToEntry(row: ClassRow): ClassLogEntry {
     dateTimeISO: row.date_time_iso,
     school: row.school,
     techniques: row.techniques ?? [],
+    notes: row.notes ?? '',
     createdAtISO: row.created_at,
     updatedAtISO: row.updated_at,
   };
@@ -55,6 +56,7 @@ export function classEntryToInsert(
     date_time_iso: entry.dateTimeISO,
     school: entry.school,
     techniques: entry.techniques,
+    notes: entry.notes,
     created_at: entry.createdAtISO,
     updated_at: entry.updatedAtISO,
   };

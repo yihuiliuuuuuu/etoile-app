@@ -1,10 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import type Animated from 'react-native-reanimated';
 
 import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
 import { InlineMonthCalendar } from '@/components/inline-month-calendar';
+import { NoteField } from '@/components/note-field';
 import { useBottomSheetAnimation } from '@/hooks/use-bottom-sheet-animation';
 import type { AppColorsPalette } from '@/constants/app-colors';
 import { PRACTICE_TECHNIQUE_KEYS } from '@/constants/technique-keys';
@@ -60,6 +62,8 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
   const [calViewMonth, setCalViewMonth] = useState(() => new Date().getMonth());
   const [durationText, setDurationText] = useState('');
   const [durationPreset, setDurationPreset] = useState<number | null>(null);
+  const [noteText, setNoteText] = useState('');
+  const scrollRef = useRef<Animated.ScrollView>(null);
 
   const dismiss = useCallback(() => {
     Keyboard.dismiss();
@@ -82,6 +86,7 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
       setDurationText('');
       setDurationPreset(null);
     }
+    setNoteText(editingEntry?.notes ?? '');
     setSelectedDate(initial);
     setCalViewYear(initial.getFullYear());
     setCalViewMonth(initial.getMonth());
@@ -97,7 +102,7 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
         dateISO: toStartOfDayISO(selectedDate),
         durationMinutes: minutes,
         techniques: [...selectedTech],
-        notes: editingEntry?.notes ?? '',
+        notes: noteText.trim(),
       };
       const isCreate = !editingEntry;
       if (editingEntry) {
@@ -119,6 +124,7 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
     durationText,
     editingEntry,
     isSignedIn,
+    noteText,
     notifyEntryCreated,
     selectedDate,
     selectedTech,
@@ -128,6 +134,11 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
   const dismissCalendar = useCallback(() => {
     setCalendarOpen(false);
   }, []);
+
+  const onNoteFocus = useCallback(() => {
+    dismissCalendar();
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 300);
+  }, [dismissCalendar]);
 
   const toggleTech = (key: (typeof PRACTICE_TECHNIQUE_KEYS)[number]) => {
     dismissCalendar();
@@ -182,10 +193,11 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
 
   const onPickDay = useCallback(
     (day: number) => {
+      // Keep the calendar open after selecting; it dismisses on backdrop tap,
+      // scroll, or when another field opens (matches the class entry sheet).
       setSelectedDate(new Date(calViewYear, calViewMonth, day));
-      dismissCalendar();
     },
-    [calViewYear, calViewMonth, dismissCalendar],
+    [calViewYear, calViewMonth],
   );
 
   return (
@@ -201,6 +213,7 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
       onBackdropPress={onBackdropPress}
       onHardwareBack={onHardwareBack}
       onScrollBeginDrag={dismissCalendar}
+      scrollRef={scrollRef}
     >
           <View style={styles.heroBlock}>
             <Image
@@ -303,6 +316,8 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
                 );
               })}
             </View>
+
+            <NoteField value={noteText} onChangeText={setNoteText} onFocus={onNoteFocus} />
     </BottomSheetScaffold>
   );
 }

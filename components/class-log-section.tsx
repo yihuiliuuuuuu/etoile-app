@@ -1,6 +1,6 @@
 import { SwipeableLogRow } from '@/components/swipeable-log-row';
 import type { AppColorsPalette } from '@/constants/app-colors';
-import { CLASSES_ACCENT, CLASSES_ACCENT_SOFT } from '@/constants/tab-colors';
+import { CLASSES_ACCENT_SOFT } from '@/constants/tab-colors';
 import { letterTight, sfPro, weightSemibold } from '@/constants/typography';
 import type { ClassLogEntry } from '@/contexts/class-log-context';
 import { useClassLog } from '@/contexts/class-log-context';
@@ -228,7 +228,7 @@ const createStyles = (c: AppColorsPalette) =>
     fontFamily: sfPro,
     fontSize: 12,
     fontWeight: weightSemibold,
-    color: CLASSES_ACCENT,
+    color: c.classesAccentText,
     letterSpacing: letterTight,
   },
   logSchool: {

@@ -336,7 +336,7 @@ const createStyles = (c: AppColorsPalette) =>
     fontFamily: sfPro,
     fontSize: 17,
     fontWeight: weightSemibold,
-    color: CLASSES_ACCENT,
+    color: c.classesAccentText,
     letterSpacing: letterTight,
   },
   link: {

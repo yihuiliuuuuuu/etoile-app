@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type Animated from 'react-native-reanimated';
 
 import { BottomSheetScaffold } from '@/components/bottom-sheet-scaffold';
@@ -107,6 +107,7 @@ export function AuthBottomSheet({
     useBottomSheetAnimation(onClose);
 
   const accent = variant === 'practice' ? PRACTICE_ACCENT : CLASSES_ACCENT;
+  const textAccent = variant === 'classes' ? colors.classesAccentText : accent;
   const confirmLabel = mode === 'signIn' ? t('auth.signInConfirm') : t('auth.signUpConfirm');
   const footerPrefix =
     mode === 'signIn' ? t('auth.signInFooterPrefix') : t('auth.signUpFooterPrefix');
@@ -148,6 +149,16 @@ export function AuthBottomSheet({
       scrollRef.current?.scrollToEnd({ animated: true });
     });
   }, []);
+
+  // On Android the sheet resizes to sit above the keyboard once it fully opens;
+  // scroll to the end afterwards so the last fields (and "Forgot password?") clear it.
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !visible) return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 240);
+    });
+    return () => sub.remove();
+  }, [visible]);
 
   const passwordsMatch = confirmPassword === password;
   const canSubmit =
@@ -295,7 +306,7 @@ export function AuthBottomSheet({
                 onPress={() => void onForgotPassword()}
                 style={styles.forgotPress}
               >
-                <Text style={[styles.forgotText, { color: accent }]}>{t('auth.forgotPassword')}</Text>
+                <Text style={[styles.forgotText, { color: textAccent }]}>{t('auth.forgotPassword')}</Text>
               </Pressable>
             ) : null}
 
@@ -306,7 +317,7 @@ export function AuthBottomSheet({
             >
               <Text style={styles.footerText}>
                 {footerPrefix}
-                <Text style={[styles.footerLink, { color: accent }]}>{footerLink}</Text>
+                <Text style={[styles.footerLink, { color: textAccent }]}>{footerLink}</Text>
               </Text>
             </Pressable>
     </BottomSheetScaffold>
