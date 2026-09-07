@@ -27,9 +27,14 @@ function weekGroupLabel(
   return t('practiceTab.weekLabel', { month, week });
 }
 
-function formatDuration(mins: number) {
+function formatDuration(mins: number, locale: Locale) {
   const h = Math.floor(mins / 60);
   const m = mins % 60;
+  if (locale === 'de') {
+    if (h > 0 && m > 0) return `${h} Std. ${m} Min.`;
+    if (h > 0) return `${h} Std.`;
+    return `${m} Min.`;
+  }
   if (h > 0 && m > 0) return `${h}h ${m}m`;
   if (h > 0) return `${h}h`;
   return `${m}m`;
@@ -116,7 +121,7 @@ function LogCard({
               </View>
             ) : null}
           </View>
-          <Text style={styles.logDuration}>{formatDuration(entry.durationMinutes)}</Text>
+          <Text style={styles.logDuration}>{formatDuration(entry.durationMinutes, locale)}</Text>
           {entry.techniques.length > 0 ? (
             <View style={styles.chipRow}>
               {entry.techniques.map((tech) => (

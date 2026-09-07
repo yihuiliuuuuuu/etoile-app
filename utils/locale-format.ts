@@ -43,7 +43,17 @@ export function formatWeekRange(weekStart: Date, locale: Locale): string {
   const end = new Date(weekStart);
   end.setDate(end.getDate() + 6);
   const tag = localeTag(locale);
-  if (weekStart.getMonth() === end.getMonth()) {
+  const sameMonth = weekStart.getMonth() === end.getMonth();
+  if (locale === 'de') {
+    // German reads day-first: "10.–16. Aug." (same month) / "28. Aug.–3. Sep."
+    const startMonth = weekStart.toLocaleDateString(tag, { month: 'short' });
+    if (sameMonth) {
+      return `${weekStart.getDate()}.–${end.getDate()}. ${startMonth}`;
+    }
+    const endMonth = end.toLocaleDateString(tag, { month: 'short' });
+    return `${weekStart.getDate()}. ${startMonth}–${end.getDate()}. ${endMonth}`;
+  }
+  if (sameMonth) {
     const month = weekStart.toLocaleDateString(tag, { month: 'short' });
     return `${month} ${weekStart.getDate()}–${end.getDate()}`;
   }

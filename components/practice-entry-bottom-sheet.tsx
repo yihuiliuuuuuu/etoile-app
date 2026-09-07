@@ -17,6 +17,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { usePracticeLog } from '@/contexts/practice-log-context';
 import { useTranslation } from '@/contexts/locale-context';
 import { useAppColors } from '@/hooks/use-app-colors';
+import type { Locale } from '@/lib/i18n';
 import { formatSheetDate } from '@/utils/locale-format';
 
 const ACCENT = PRACTICE_ACCENT;
@@ -25,11 +26,16 @@ const ACCENT_PILL_BG = PRACTICE_ACCENT_SOFT;
 const DURATION_PRESETS = [30, 60, 90, 120] as const;
 
 function parseDurationMinutes(text: string): number | null {
-  const t = text.trim().toLowerCase().replace(/\s+/g, '');
-  const m = t.match(/^(\d+)m$/);
+  // Accepts a bare number and both the English ("30m") and German ("30 Min.")
+  // display forms so the field round-trips in either locale.
+  const t = text.trim().toLowerCase().replace(/\s+/g, '').replace(/\.$/, '');
+  const m = t.match(/^(\d+)(m|min)?$/);
   if (m) return parseInt(m[1], 10);
-  if (/^\d+$/.test(t)) return parseInt(t, 10);
   return null;
+}
+
+function formatDurationValue(mins: number, locale: Locale): string {
+  return locale === 'de' ? `${mins} Min.` : `${mins}m`;
 }
 
 function toStartOfDayISO(d: Date) {
@@ -80,7 +86,7 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
     const mins = editingEntry?.durationMinutes ?? null;
     if (mins !== null) {
       const matchesPreset = DURATION_PRESETS.includes(mins as (typeof DURATION_PRESETS)[number]);
-      setDurationText(`${mins}m`);
+      setDurationText(formatDurationValue(mins, locale));
       setDurationPreset(matchesPreset ? mins : null);
     } else {
       setDurationText('');
@@ -92,7 +98,7 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
     setCalViewMonth(initial.getMonth());
     setCalendarOpen(false);
     openAnimated();
-  }, [visible, editingEntry, openAnimated, resetInstant]);
+  }, [visible, editingEntry, openAnimated, resetInstant, locale]);
 
   const onConfirm = useCallback(() => {
     const minutes = durationPreset ?? parseDurationMinutes(durationText);
@@ -187,9 +193,9 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
   const selectDurationPreset = useCallback((minutes: (typeof DURATION_PRESETS)[number]) => {
     dismissCalendar();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setDurationText(`${minutes}m`);
+    setDurationText(formatDurationValue(minutes, locale));
     setDurationPreset(minutes);
-  }, [dismissCalendar]);
+  }, [dismissCalendar, locale]);
 
   const onPickDay = useCallback(
     (day: number) => {
@@ -283,7 +289,7 @@ export function PracticeEntryBottomSheet({ visible, editingEntry, onClose }: Pro
                         pressed && styles.pressed,
                       ]}
                     >
-                      <Text style={[styles.durationQuickLabel, on && styles.durationQuickLabelOn]}>{m}m</Text>
+                      <Text style={[styles.durationQuickLabel, on && styles.durationQuickLabelOn]}>{formatDurationValue(m, locale)}</Text>
                     </Pressable>
                   );
                 })}

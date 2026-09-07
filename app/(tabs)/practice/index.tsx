@@ -203,7 +203,11 @@ export default function PracticeScreen() {
                     <Text style={[styles.big, styles.activityStatNumber]}>
                       {formatGoalHours(currentWeekHours)}
                     </Text>
-                    <Text style={styles.activityStatLabel}>{t('common.hours')}</Text>
+                    <Text style={styles.activityStatLabel}>
+                      {locale === 'de' && formatGoalHours(currentWeekHours) === '1'
+                        ? t('common.hour')
+                        : t('common.hours')}
+                    </Text>
                   </View>
                   <View style={styles.bars}>
                     {weeklyBars.map((w) => (
@@ -235,7 +239,11 @@ export default function PracticeScreen() {
                     <Text style={[styles.big, styles.activityStatNumber]}>
                       {formatGoalHours(currentMonthHours)}
                     </Text>
-                    <Text style={styles.activityStatLabel}>{t('common.hours')}</Text>
+                    <Text style={styles.activityStatLabel}>
+                      {locale === 'de' && formatGoalHours(currentMonthHours) === '1'
+                        ? t('common.hour')
+                        : t('common.hours')}
+                    </Text>
                   </View>
                   <View style={styles.bars}>
                     {monthlyBars.map((m) => (

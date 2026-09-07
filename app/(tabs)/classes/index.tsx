@@ -180,7 +180,9 @@ export default function ClassesScreen() {
               <View style={styles.activityRow}>
                 <View style={styles.activityCount}>
                   <Text style={[styles.big, styles.activityStatNumber]}>{currentMonthClassCount}</Text>
-                  <Text style={styles.activityStatLabel}>{t('common.classes')}</Text>
+                  <Text style={styles.activityStatLabel}>
+                    {currentMonthClassCount === 1 ? t('common.class') : t('common.classes')}
+                  </Text>
                 </View>
                 <View style={styles.bars}>
                   {monthlyBars.map((m) => (

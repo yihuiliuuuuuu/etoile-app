@@ -11,6 +11,7 @@ export const en = {
     close: 'Close',
     confirm: 'Confirm',
     hours: 'Hours',
+    hour: 'Hour',
     classes: 'Classes',
     class: 'Class',
     practice: 'Practice',

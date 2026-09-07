@@ -35,9 +35,16 @@ type Props = {
 
 export function GoalProgressCard({ variant, stats, cycleLabel, onOpenGoals, style }: Props) {
   const colors = useAppColors();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const cardRef = useRef<ViewShot>(null);
   const reached = isGoalReached(stats);
+
+  // German reads better as a compound noun ("Jahresziel") than the templated
+  // "{cycle}-Ziel" ("Jährlich-Ziel"). Applies to the yearly goal in German.
+  const goalLabelText =
+    locale === 'de' && cycleLabel === t('goals.yearly')
+      ? 'Jahresziel'
+      : t('goals.goalLabel', { cycle: cycleLabel });
 
   const accent = variant === 'classes' ? CLASSES_ACCENT : PRACTICE_ACCENT;
   // Accent-colored title text uses a dark-mode-brightened classes accent for contrast.
@@ -106,7 +113,7 @@ export function GoalProgressCard({ variant, stats, cycleLabel, onOpenGoals, styl
     <>
       <View style={styles.row}>
         <Text style={[styles.cardTitle, { color: textAccent }]}>
-          {reached ? t('goals.reachedTitle') : `${emoji} ${t('goals.goalLabel', { cycle: cycleLabel })}`}
+          {reached ? t('goals.reachedTitle') : `${emoji} ${goalLabelText}`}
         </Text>
         {reached ? (
           <View style={styles.actionRow}>

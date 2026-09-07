@@ -185,7 +185,11 @@ export default function MonthlyPracticeDetailScreen() {
         <View style={styles.currentBlock}>
           <View style={styles.hoursRow}>
             <Text style={styles.hoursBig}>{formatHoursLabel(activeMonth.hours)}</Text>
-            <Text style={styles.hoursUnit}>{t('common.hours')}</Text>
+            <Text style={styles.hoursUnit}>
+              {locale === 'de' && formatHoursLabel(activeMonth.hours) === '1'
+                ? t('common.hour')
+                : t('common.hours')}
+            </Text>
           </View>
           <Text style={styles.rangeMuted}>{periodSubtitle}</Text>
         </View>
