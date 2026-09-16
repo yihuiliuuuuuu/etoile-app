@@ -1,4 +1,5 @@
 import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import type { ComponentType, ReactNode } from 'react';
@@ -33,6 +34,20 @@ function TabNavGlassShell({
   const shellStyle = [styles.blurShell, { borderColor: shellBorder }];
 
   if (Platform.OS === 'ios') {
+    // iOS 26+: use Apple's native Liquid Glass material.
+    if (isLiquidGlassAvailable()) {
+      return (
+        <GlassView
+          style={shellStyle}
+          glassEffectStyle="clear"
+          isInteractive
+          colorScheme={isDark ? 'dark' : 'light'}
+        >
+          {children}
+        </GlassView>
+      );
+    }
+    // Older iOS (< 26): fall back to the blur material.
     const blurTint = isDark ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight';
     return (
       <BlurView intensity={68} tint={blurTint} style={shellStyle}>
@@ -177,8 +192,16 @@ function BlurFloatingTabNav({ active }: Props) {
   );
 }
 
+// TEMPORARILY DISABLED: the beta `@expo/ui` SwiftUI tab bar aborts the app on
+// launch in the iOS production/TestFlight build (uncaught native exception during
+// the tabs mount, fatal under the New Architecture). Until the @expo/ui beta issue
+// is resolved, always use the JS `BlurFloatingTabNav` fallback on iOS. Flip this
+// back to `true` to re-enable the native SwiftUI nav once it's confirmed stable.
+const USE_SWIFTUI_TAB_NAV = false;
+
 function useSwiftTabNavIfAvailable(): ComponentType<Props> | null {
   return useMemo(() => {
+    if (!USE_SWIFTUI_TAB_NAV) return null;
     if (!isExpoUINativeModuleAvailable()) return null;
     // Dynamic require so Expo Go never evaluates @expo/ui / ExpoUI views at load time.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
