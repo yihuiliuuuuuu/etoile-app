@@ -56,6 +56,32 @@ async function persistLocal(entries: PracticeLogEntry[]) {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
 }
 
+async function readLocal(): Promise<PracticeLogEntry[]> {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as PracticeLogEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Merge authoritative (synced/cloud) entries with local entries that are not
+ * yet present remotely. Cloud wins for shared ids; local-only rows are kept so
+ * a failed or partial cloud sync can never delete data that hasn't uploaded yet.
+ */
+function mergeLocalOnly(
+  synced: PracticeLogEntry[],
+  local: PracticeLogEntry[],
+): PracticeLogEntry[] {
+  const syncedIds = new Set(synced.map((e) => e.id));
+  const localOnly = local.filter((e) => !syncedIds.has(e.id));
+  if (localOnly.length === 0) return synced;
+  return [...localOnly, ...synced];
+}
+
 export function PracticeLogProvider({ children }: { children: ReactNode }) {
   const { userId, syncVersion, syncedData } = useAuth();
   const [entries, setEntries] = useState<PracticeLogEntry[]>([]);
@@ -90,8 +116,13 @@ export function PracticeLogProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         if (syncedData?.practice) {
-          setEntries(syncedData.practice);
-          await persistLocal(syncedData.practice);
+          // Merge cloud data with any local-only entries that haven't reached
+          // the server yet, so a failed/partial sync can't wipe unsynced
+          // practice entries from local storage on relaunch.
+          const merged = mergeLocalOnly(syncedData.practice, await readLocal());
+          if (cancelled) return;
+          setEntries(merged);
+          await persistLocal(merged);
           return;
         }
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
